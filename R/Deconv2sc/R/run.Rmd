@@ -1,0 +1,134 @@
+---
+title: "run"
+output: html_document
+---
+
+# Load requirements
+```{r}
+library(tidyverse)
+library(ggplot2)
+library(Seurat)
+library(cellGeometry)
+library(ComplexHeatmap)
+source("utils.R")
+source("deconv.R")
+source("markers.R")
+```
+
+# Set the Parameters for the Run
+- CD4 or CD8 single-cell atlas
+- Bulk dataset
+- Context File
+
+Run this once per execution.
+
+```{r}
+# variables that should NOT change
+proj.dir = "/ix/hpark/bulk2SC"
+bulk.type = "skcm"
+data.dir = paste0(proj.dir, "/data")
+out.dir = paste0(proj.dir, "/outputs")
+params.dir = paste0(proj.dir, "/params")
+bulk.dir = paste0(data.dir, "/bulk/", bulk.type)
+atlas.dir = paste0(data.dir, "/atlas")
+atlas.suffix = "_with_depth2.rds"
+
+# variables to set
+resolution = "depth1_label" # or depth2_label
+bulk.data = "Gide"
+context.dir = "skcm"
+context.yaml = "skcm_primary_tumor.yaml" # file in the params dir
+seed = 123 # any integer
+
+# some code to set the full paths for running the data
+CD4.file = paste0(atlas.dir, "/CD4", atlas.suffix)
+CD8.file = paste0(atlas.dir, "/CD8", atlas.suffix)
+bulk.dir = paste0(bulk.dir, "/", bulk.data)
+context.file = paste0(params.dir, "/", context.yaml)
+# run.dir
+
+```
+
+# Load the Single-cell reference atlas w/ Context
+```{r}
+# CD4
+cd4.markers = build_cell_markers(
+  CD4.file,
+  label = resolution,
+  filters.file = context.file
+)
+# CD8
+cd8.markers = build_cell_markers(
+  CD8.file,
+  label = resolution,
+  filters.file = context.file
+)
+# merged TCM
+tcm.markers = cellGeometry::mergeMarkers(
+  mk1 = cd4.markers,
+  mk2 = cd8.markers,
+  transform = "none"
+)
+
+```
+
+# Generate and Pre-process the Signature Matrix
+```{r}
+pipeline.out = marker_pipeline(
+  tcm.markers,
+  out_dir = paste0(
+    out.dir, "/markers"
+  )
+)
+
+markers = pipeline.out$mk_deconv
+
+# save the markers
+saveRDS(
+  markers,
+  paste0(
+    out.dir, "/markers/markers.rds"
+  )
+)
+
+```
+
+# Run deconvolution
+```{r}
+deconv = deconvolve(
+  cell_markers = paste0(
+    out.dir, "/markers/markers.rds"
+  ),
+  bulk_data_dir = bulk.dir
+)
+```
+
+# Generate the QC Plots
+```{r results='asis'}
+cat("### Diagnose \n\n")
+diagnose(markers)
+cat("\n\n")
+cat("### Gene Signature \n\n")
+signature_heatmap(markers)
+cat("\n\n")
+cat("### Spillover between Cell Clusters \n\n")
+spillover_heatmap(markers)
+cat("\n\n")
+cat("### Cosine Similarity between Cell Clusters \n\n")
+cs = cos_similarity(markers)
+ComplexHeatmap::Heatmap(cs) %>% print
+cat("\n\n")
+cat("### Compensation Heatmap \n\n")
+comp_heatmap(deconv)
+cat("\n\n")
+cat("### Gene Expression Residuals \n\n")
+plot_residuals(deconv)
+cat("\n\n")
+cat("### Variable Compensation \n\n")
+plot_comp_with_labels(deconv)
+```
+
+# Sample the base T-cell Map
+```{r}
+
+```

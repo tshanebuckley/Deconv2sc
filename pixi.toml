@@ -1,0 +1,18 @@
+[workspace]
+authors = ["Shane Buckley <tshanebuckley@gmail.com>"]
+channels = ["conda-forge"]
+name = "Deconv2sc"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+[activation]
+scripts = ["activate.sh"]
+
+[tasks]
+
+[dependencies]
+r-base = { version = ">=4.5.3,<4.6", channel = "conda-forge" }
+r-tidyverse = { version = ">=2.0.0,<3", channel = "conda-forge" }
+r-essentials = { version = ">=4.5,<5", channel = "conda-forge" }
+r-devtools = { version = ">=2.5.2,<3", channel = "conda-forge" }
+r-usethis = { version = ">=3.2.1,<4", channel = "conda-forge" }
