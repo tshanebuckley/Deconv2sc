@@ -1,0 +1,7 @@
+cache/
+results/
+data/*
+!data/README.md
+.Rproj.user
+.Rhistory
+*.Rproj

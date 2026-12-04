@@ -12,6 +12,15 @@ deconvolve = function(
     comp_amount = 1,
     group_comp_amount = 0,
     convert_bulk = "none",
+    # Signature-space and averaging controls, exposed because they have to change
+    # for pseudo-bulk: cellGeometry's own pseudo-bulk runs use use_filter = FALSE
+    # and arith_mean = TRUE (arith_mean is the setting the build_cell_markers()
+    # comment flags as the pseudo-bulk case). Defaults below are unchanged from
+    # the previous hardcoded values, so existing callers behave identically.
+    count_space = TRUE,
+    weight_method = "equal",
+    use_filter = TRUE,
+    arith_mean = FALSE,
     lambda = NULL,
     nfolds = 10,
     check_comp = TRUE,
@@ -19,8 +28,7 @@ deconvolve = function(
     outlier_method = "cooks",
     outlier_cutoff = 1,
     outlier_quantile = 0.9,
-    verbose = TRUE,
-    save_markers = FALSE
+    verbose = TRUE
 ) {
   # log some running info
   print(paste0(
@@ -89,27 +97,27 @@ deconvolve = function(
     test = bulk.data,
     # default to expecting the data as the raw counts without preemptive log2 transform (typical cellGeometry default)
     logged_bulk = FALSE,
-    count_space = TRUE,
+    count_space = count_space,
     # default to not perform any compensation (typical cellGeometry default)
     comp_amount = comp_amount,
     group_comp_amount = group_comp_amount,
     # default to not weight any genes, though this may be a good feature to include
     weights = NULL,
-    weight_method = "equal",
+    weight_method = weight_method,
     # note for later, if we want to use compensation, we would likely never set this to FALSE as this is an important feature of cellGeometry (prevents negative cell proportion projections)
     adjust_comp = TRUE,
-    # use the cellGeometry default and use the denoised signature matrix
-    use_filter = TRUE,
-    # below is mostly for pseudo-bulk simulations to we retain this as the default of FALSE (typical cellGeometry default)
-    arith_mean = FALSE,
+    # cellGeometry default uses the denoised signature matrix; set FALSE for pseudo-bulk
+    use_filter = use_filter,
+    # mostly for pseudo-bulk simulations; set TRUE when deconvoluting pseudo-bulk
+    arith_mean = arith_mean,
     # leave this as the cellGeometry default of FALSE/"none": because it would not make sense to scale the bulk data to an atlas
     convert_bulk = convert_bulk, 
     # setting this applied L2 regularization to the underlying ridge regression for subclass deconvolution (default to NULL, the same as typical cellGeometry)
-    lambda = NULL,
+    lambda = lambda,
     # below is noted as experimental so we will not use it (typical cellGeometry default)
     cv_lambda = FALSE,
     # keep the default of 10
-    nfolds = 10,
+    nfolds = nfolds,
     # same defaults as cellGeometry, this is usually set to TRUE when testing for a best comp amount
     # currently we are using 1, the default
     check_comp = check_comp,
@@ -123,6 +131,11 @@ deconvolve = function(
     # default to TRUE
     verbose = verbose
   )
+  
+  if (!is.null(path) & !dir.exists(path)) {
+    dir.create(path, recursive = TRUE)
+  }
+  
   # potentially save the deconvolution results
   if(maybe_save_rds(
     path = path,

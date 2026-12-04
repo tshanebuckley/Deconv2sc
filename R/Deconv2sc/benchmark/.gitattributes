@@ -1,0 +1,5 @@
+# Slurm submits these to a Linux shell. A CRLF checkout makes the shebang
+# `#!/bin/bash\r`, which fails with "bad interpreter: /bin/bash^M" -- so pin
+# them to LF regardless of the platform the repo is cloned or edited on.
+*.sh      text eol=lf
+*.sbatch  text eol=lf

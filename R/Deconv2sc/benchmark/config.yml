@@ -1,0 +1,256 @@
+# ===========================================================================
+#  tcm-deconv-benchmark  --  configuration
+#
+#  Benchmarks MuSiC, Bisque, BayesPrism, CIBERSORTx and COMPASS against the
+#  cell-type proportions of the single-cell data that generated each
+#  pseudo-bulk sample.  Lines marked <-- SET ME are the ones to check.
+#  All paths resolve relative to this file.
+# ===========================================================================
+
+project:
+  name:      "tcm_deconv_benchmark"
+  out_dir:   "results"
+  cache_dir: "cache"
+  seed:      43
+
+# ---------------------------------------------------------------------------
+# 1.  SIMULATION  --  the paired pseudo-bulk and its ground truth
+#
+#     One sigNATURE RDS per compartment.  03_simulation.R sums $sim_bulk across
+#     compartments and column-binds $sim_counts into the merged truth.
+#     Use sim_counts, NOT sim_percent: each compartment's percentages sum to
+#     100 within that compartment, and the two contributed different cell
+#     numbers to the same sample (S1: 96,402 CD4 vs 64,191 CD8), so binding
+#     percentages would assert a 50/50 split.  See 03_simulation.R.
+# ---------------------------------------------------------------------------
+simulation:
+  files:
+    CD4: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_CD4.rds"   # <-- SET ME
+    CD8: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_CD8.rds"   # <-- SET ME
+  bulk_slot:    "sim_bulk"
+  truth_slot:   "sim_counts"
+  markers_slot: "mk_d1"
+  merge:        "sum"
+
+# ---------------------------------------------------------------------------
+# 2.  SINGLE CELL  --  where the TRUTH proportions come from
+#
+#     Deliberately separate from `atlas` below.  Right now the atlas IS the
+#     single-cell data (the pseudo-bulk was built by sampling TCellMap cells),
+#     so the truth is read straight out of the simulation record.  When the two
+#     diverge, switch mode to "seurat" and fill in that block; nothing else in
+#     the pipeline changes.
+# ---------------------------------------------------------------------------
+single_cell:
+  mode: "simulation"        # simulation | seurat
+  seurat:
+    rds:        null        # a Seurat object whose cells ARE the bulk samples
+    sample_col: null        # metadata column matching the bulk column names
+    label_col:  null        # cell-type column, per resolution key
+
+# ---------------------------------------------------------------------------
+# 3.  ATLAS  --  the deconvolution REFERENCE
+#
+#     The two raw TCellMap objects.  01_prepare_tcm.R merges them once and
+#     caches the result; MuSiC, Bisque, BayesPrism and CIBERSORTx all read that
+#     cache.  COMPASS does not (see methods$COMPASS$markers_source).
+# ---------------------------------------------------------------------------
+atlas:
+  cd4_rds:    "/ix/hpark/bulk2SC/data/atlas/CD4_with_depth2.rds"     # <-- SET ME
+  cd8_rds:    "/ix/hpark/bulk2SC/data/atlas/CD8_with_depth2.rds"     # <-- SET ME
+  merged_rds: "cache/tcm_merged.rds"         # OUTPUT of step 01
+  assay:      "RNA"
+  cd4_prefix: "CD4"
+  cd8_prefix: "CD8"
+  feature_join: "intersect"   # intersect | union -- see 01_prepare_tcm.R note 2
+
+  # Replicate column used by MuSiC and Bisque to model cross-subject variance
+  # in the REFERENCE (nothing to do with the 25 pseudo-bulk samples).
+  #
+  # TCellMap meta.data is: cell.type, TissueType, CancerType, batch,
+  # depth1_label, depth2_label -- there is NO donor/patient column, so `batch`
+  # is the only grouping available. Read it as study/dataset of origin, not as
+  # donor: it captures between-study technical variance (platform, protocol)
+  # rather than biological variation between people. MuSiC's gene weighting is
+  # built on the assumption that reference cross-subject variance reflects
+  # biological variability in the target, so with `batch` it is down-weighting
+  # batch-unstable genes instead. That is still useful and better than nothing,
+  # but it is not what the method was designed around -- say so in the write-up.
+  # null is also valid: both methods then see one pseudo-donor per lineage.
+  sample_col: "batch"
+
+  # Label column IN EACH RAW OBJECT, keyed by resolution.
+  #   depth1_label -- the coarse resolution TCellMap ships
+  #   depth2_label -- the finer one extended from depth1 in this project
+  # `cell.type` also exists and is coarser still; not used here.
+  label_cols:
+    cd4: {depth1: "depth1_label"}
+    cd8: {depth1: "depth1_label"}
+
+  min_cells_per_state: 20
+
+  # ---- keeping the reference tractable -----------------------------------
+  # The merged atlas is ~282,000 cells x 70,777 genes.  Dense, that is ~160 GB,
+  # and MuSiC / Bisque / BayesPrism all densify at some point.  These two knobs
+  # are what make them finish; COMPASS is unaffected (cellGeometry works off
+  # the marker set).  null disables either one.
+  max_cells_per_state: 2000   # stratified subsample, seeded; ~52k cells for 26 states
+  gene_subset:
+    mode: "markers"           # markers | hvg | none
+    # "markers": union of the simulation's own marker genes, which is the gene
+    #            space the pseudo-bulk signal actually lives in (~470 genes
+    #            across both compartments, 1,434 in genemeans_filtered).
+    pad_hvg: 1500             # add this many highly variable genes on top
+
+# ---------------------------------------------------------------------------
+# 4.  RESOLUTIONS
+#     Only depth1 for now.  Uncomment depth2 when you want the second level;
+#     every output table carries a `resolution` column either way.
+# ---------------------------------------------------------------------------
+resolutions:
+  depth1:
+    label_col: "resolution_depth1"
+#  depth2:
+#    label_col: "resolution_depth2"
+
+# ---------------------------------------------------------------------------
+# 5.  METHODS
+# ---------------------------------------------------------------------------
+# `abundance_kind` says what a method returns: "cell" (a fraction of CELLS, directly
+# comparable to the sim_counts truth) or "mrna" (a fraction of transcripts, which
+# over-weights large states). With scoring$convert_mrna_to_cell the mRNA ones are
+# divided by per-state mean library size first. See the header of R/21_metrics.R.
+methods:
+  # Turn methods on and off here -- this is the single source of truth.
+  # `submit_all.sh` asks R for the enabled list, and `--methods A,B` on the
+  # command line narrows it further for a one-off run.
+  MuSiC:
+    enabled: true
+    abundance_kind: "cell"
+  Bisque:
+    enabled: false            # set true when you want it
+    abundance_kind: "cell"
+  BayesPrism:
+    enabled: false            # slowest of the four; see slurm/README.md
+    abundance_kind: "mrna"
+    n_cores: 8
+    # Leave FALSE unless you have confirmed real HGNC symbols; these filters
+    # match against built-in human symbol lists and will empty the matrix
+    # otherwise.  TCellMap uses real symbols (AL627309.1, LINC00115, ...), so
+    # cleanup_genes is safe here; protein_coding would drop the lincRNAs.
+    cleanup_genes:  true
+    protein_coding: false
+    species: "hs"
+  CIBERSORTx:
+    enabled: false            # deferred: needs a manual browser round-trip
+    abundance_kind: "mrna"
+    export_dir:  "results/cibersortx_input"
+    results_dir: "data/cibersortx"
+    # The reference file is one column per CELL, so it gets its own cap --
+    # the atlas default of 2000/state would produce a several-hundred-MB text
+    # file the web app will not accept. 500 x 26 states ~ 13,000 cells.
+    max_cells_per_state: 500
+    # Let CIBERSORTx pick its own signature genes from the full shared
+    # transcriptome, which is what the method is designed to do, rather than
+    # from the marker subset the other methods use. Deliberate asymmetry --
+    # record it with the results.
+    use_full_genes: true
+    warn_mb: 250
+  COMPASS:
+    enabled: true
+    abundance_kind: "cell"     # $subclass$output is cell counts
+    # "simulation" reuses the cellMarkers the simulation files already carry
+    # (free, and exactly the signature the pseudo-bulk was generated against).
+    # "seurat" rebuilds from the raw atlases via build_cell_markers ->
+    # mergeMarkers -> marker_pipeline; hours of compute.
+    markers_source: "simulation"
+    deconv2sc_src: null        # null -> ../R
+    use_library:   false
+    # Context YAML: metadata column -> allowed values. For TCellMap the columns
+    # worth filtering on are TissueType and CancerType, e.g.
+    #     TissueType: [Tumor]
+    #     CancerType: [SKCM]
+    # Only used when markers_source = "seurat"; with "simulation" the signature
+    # is inherited from the simulation files. null -> no filtering.
+    context_yaml:  null
+    bulk_dir:      null        # null -> written from the merged simulation bulk
+    force_markers: false
+    markers:
+      merge_transform: "none"
+      nsubclass: 25
+      expfilter: 0.5
+      noisefilter: 2
+      noisefraction: 0.25
+      min_cells: 1
+      dual_mean: true
+      meanFUN: "logmean"
+      layer: "counts"
+      sliceMem: 16
+      cores: null
+    deconvolve:
+      comp_amount: 1
+      group_comp_amount: 0
+      convert_bulk: "none"
+      check_comp: true
+      npass: 1
+      outlier_method: "cooks"
+      outlier_cutoff: 1
+      outlier_quantile: 0.9
+      nfolds: 10
+      lambda: null
+      # >>> PSEUDO-BULK SETTINGS <<<  These match the collaborator's own fit.
+      # deconv.R still DEFAULTS to the real-bulk values (use_filter TRUE,
+      # arith_mean FALSE); set these back when the bulk stops being simulated.
+      count_space: true
+      weight_method: "equal"
+      use_filter: false
+      arith_mean: true
+
+# ---------------------------------------------------------------------------
+# 6.  SCORING
+# ---------------------------------------------------------------------------
+scoring:
+  # RMSE is reported in percentage points, matching the collaborator's ct_stats.
+  scale: 100
+  # Rescale mRNA-fraction estimates to cell fractions before scoring, so every
+  # method is compared to the cell-count truth in the same units.
+  convert_mrna_to_cell: true
+  coverage_level: 0.95
+  # cellGeometry se() type.  "var.e" is the package default and the one its docs
+  # call most accurate (one SE per subclass).  "OLS"/"HC0"/"HC2"/"HC3" give a
+  # per-subclass-per-sample matrix but are noisier.
+  se_type: "var.e"
+  # What the error bars in fig_compass_se.png show.
+  #   "ci" -- the confint() interval whose coverage coverage_overall.csv audits,
+  #           so the figure and the table describe the same object (default)
+  #   "se" -- plain +/- 1 se(), narrower and not tied to the coverage number
+  se_bars: "ci"
+  # Also write fig_metrics_bars_by_lineage.png, adding a CD4 panel and a CD8
+  # panel beside the pooled benchmark. The pooled 26-state number stays the
+  # headline; the per-lineage rows land in metrics_pooled.csv either way.
+  split_by_lineage: true
+  # How the propagated score interval is drawn on fig_metrics_bars.png.
+  #   "none"     no whisker (default). The interval is one-sided -- the point
+  #              estimate is never inside it -- so an error bar here reads as a
+  #              precision claim it cannot support. The cellGeometry 95% CIs
+  #              are shown instead on fig_compass_se.png, where they are a real
+  #              interval on a real parameter; the score-interval columns stay
+  #              in metrics_pooled.csv regardless of this setting.
+  #   "downside" a range from the bar toward the degraded bound
+  #   "interval" the raw quantiles, which float clear of the bar
+  # Affects the collect stage only -- changing it needs no re-deconvolution.
+  ci_style: "none"
+  # Draws used to push se() through the metric for the R^2 / RMSE score
+  # interval. Cheap -- no re-deconvolution -- so this can be large.
+  # The resulting interval is ONE-SIDED relative to the point estimate; see the
+  # metric_ci_from_se header in R/21_metrics.R before quoting it.
+  metric_ci_draws: 2000
+
+# ---------------------------------------------------------------------------
+# 7.  SLURM  (see slurm/README.md)
+# ---------------------------------------------------------------------------
+slurm:
+  account: "hpark"             # <-- SET ME if your cluster needs -A
+  partition: "htc"              # <-- SET ME
+  r_module:  "R/4.6.0"         # module load line; null to skip
+  log_dir:   "slurm/logs"
