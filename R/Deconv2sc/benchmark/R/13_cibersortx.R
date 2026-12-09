@@ -1,14 +1,22 @@
 # ---------------------------------------------------------------------------
-# 13_cibersortx.R -- CIBERSORTx bridge
+# 13_cibersortx.R -- CIBERSORTx through its web app
 #
-# CIBERSORTx is not an R package.  It runs on the Stanford web app or as a
-# licensed Docker image, so this file is two halves with a manual step
-# between them, exactly as in the BAL study (which also went through the web
-# interface -- see vendor/BALbenchmark/Code/99_prepare_cibersortx3.R).
+# WHY THE WEB APP. CIBERSORTx is closed source: Stanford provides it free for
+# non-commercial use only, under a revocable licence, and the method is
+# patented. There is no open-source release and no validated reimplementation
+# (the licensed Docker image is the same closed binary). So the benchmark
+# integrates the web app, cibersortx.stanford.edu, with one manual step:
 #
-#   export_cibersortx_inputs()  ->  writes the two txt files it wants
-#   [you run CIBERSORTx]
-#   run_cibersortx()            ->  reads the downloaded results back in
+#   --stage cibersortx   on its own, independent of prepare/method: writes,
+#             per resolution, <export_dir>/<res>/<res>_scRNA_ref.txt,
+#             <res>_mixture.txt and WEB_APP_STEPS.txt (exactly what to click)
+#   [you]     run the two web-app modules and download the results table
+#             anywhere; name it in config.yml:
+#               methods$CIBERSORTx$results_files: {depth1: /path/..._Results.txt}
+#   collect   import_cibersortx() reads that file, matches the cell-type names,
+#             and writes fits/CIBERSORTx__<res>.rds like any other method; it
+#             is then scored and plotted with the rest. A resolution with no
+#             results file named is simply absent for CIBERSORTx.
 #
 # File format notes that cost people an afternoon:
 #  * Tab-separated, no quotes, Unix line endings.
@@ -48,10 +56,16 @@
 #'
 #' @param sl atlas slice to export. The driver supplies an export-specific slice
 #'   (own cell cap, no gene subset) when methods$CIBERSORTx$use_full_genes.
-export_cibersortx_inputs <- function(bulk_counts, sl, cfg, resolution) {
+export_cibersortx_inputs <- function(bulk_counts, sl, cfg, resolution, force = FALSE) {
   opt <- cfg$methods$CIBERSORTx
   dir <- file.path(opt$export_dir, resolution)
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  f_ref <- file.path(dir, sprintf("%s_scRNA_ref.txt", resolution))
+  f_mix <- file.path(dir, sprintf("%s_mixture.txt",   resolution))
+  if (!force && file.exists(f_ref) && file.exists(f_mix)) {
+    say("CIBERSORTx[", resolution, "]: inputs already exported in ", dir, " (--force to rewrite)")
+    return(invisible(list(ref = f_ref, mixture = f_mix, dir = dir)))
+  }
 
   feat <- intersect(rownames(sl$counts), rownames(bulk_counts))
 
@@ -64,8 +78,6 @@ export_cibersortx_inputs <- function(bulk_counts, sl, cfg, resolution) {
 
   mix <- round(as.matrix(cpm(bulk_counts[feat, , drop = FALSE])), 3)
 
-  f_ref <- file.path(dir, sprintf("%s_scRNA_ref.txt", resolution))
-  f_mix <- file.path(dir, sprintf("%s_mixture.txt",   resolution))
   write_tsv_matrix(ref, f_ref, rowname = "Gene")
   write_tsv_matrix(mix, f_mix, rowname = "Gene")
 
@@ -78,68 +90,111 @@ export_cibersortx_inputs <- function(bulk_counts, sl, cfg, resolution) {
   if (mb(f_ref) > (opt$warn_mb %||% 250))
     say("CIBERSORTx: the reference is large for a browser upload -- lower ",
         "methods$CIBERSORTx$max_cells_per_state (currently ",
-        opt$max_cells_per_state %||% "unset", ") or use the Docker route.")
+        opt$max_cells_per_state %||% "unset", ").")
 
-  cmd <- paste0(
-    "docker run -v ", dir, ":/src/data -v ", dir, "/out:/src/outdir ",
-    "cibersortx/fractions --username <EMAIL> --token <TOKEN> ",
-    "--single_cell TRUE --refsample ", basename(f_ref),
-    " --mixture ", basename(f_mix),
-    " --fraction 0 --rmbatchSmode TRUE --perm 100 --verbose TRUE")
-  writeLines(cmd, file.path(dir, "RUN_CIBERSORTX.sh"))
-
-  # the web app is a two-step flow, not one upload
   writeLines(c(
-    "CIBERSORTx web app (cibersortx.stanford.edu) -- two separate modules:",
+    sprintf("CIBERSORTx web app -- resolution '%s'", resolution),
+    "(menu and option names as on the site when this was written)",
+    "https://cibersortx.stanford.edu  (free account, non-commercial use)",
     "",
-    sprintf("1. Create Signature Matrix"),
-    sprintf("     file type : Single cell reference sample"),
-    sprintf("     upload    : %s", basename(f_ref)),
-    sprintf("     -> download the resulting signature matrix (CIBERSORTx_sigmatrix*.txt)"),
+    "0. Menu > Upload Files: upload both files from this folder",
+    sprintf("     %s   (%.0f MB)", basename(f_ref), mb(f_ref)),
+    sprintf("     %s   (%.1f MB)", basename(f_mix), mb(f_mix)),
     "",
-    sprintf("2. Impute Cell Fractions"),
-    sprintf("     signature : the matrix from step 1"),
-    sprintf("     mixture   : %s", basename(f_mix)),
-    sprintf("     options   : disable quantile normalisation (RNA-seq input)"),
-    sprintf("     -> download CIBERSORTx_Results.txt"),
+    "1. Menu > Run CIBERSORTx > 1. Create Signature Matrix",
+    "     input type : scRNA-Seq",
+    sprintf("     single cell reference matrix file : %s", basename(f_ref)),
+    "     leave the other options at their defaults; Run",
+    "     when the job finishes, its signature matrix appears in your files",
     "",
-    sprintf("3. Put CIBERSORTx_Results.txt in:"),
-    sprintf("     %s", file.path(opt$results_dir, resolution)),
-    sprintf("   then rerun:  Rscript run_benchmark.R --stage collect"),
+    "2. Menu > Run CIBERSORTx > 2. Impute Cell Fractions",
+    "     signature matrix file : the CIBERSORTx_..._sigmatrix file from step 1",
+    sprintf("     mixture file          : %s", basename(f_mix)),
+    "     batch correction      : disabled for this pseudo-bulk (it is drawn from",
+    "                             the same atlas, so there is no platform",
+    "                             mismatch to correct); S-mode for real bulk",
+    "     disable quantile normalization : yes (RNA-seq input)",
+    "     permutations          : 100 (or 0 if you only need the fractions)",
+    "     Run",
     "",
-    "Docker alternative (one step, needs a licence token): RUN_CIBERSORTX.sh"
+    "3. Download the results table (CIBERSORTx_Job<N>_Results.txt or .csv),",
+    "   anywhere you like, and name it in the config:",
+    sprintf("     %s", cfg$config_file),
+    "       methods:",
+    "         CIBERSORTx:",
+    "           results_files:",
+    sprintf("             %s: /path/to/CIBERSORTx_Job<N>_Results.txt", resolution),
+    "",
+    "4. Run collect:",
+    sprintf("     Rscript run_benchmark.R --config %s --stage collect", cfg$config_file),
+    "   CIBERSORTx then appears in the tables and figures. Point results_files",
+    "   at a newer download (or overwrite the file) and collect re-imports it.",
+    "",
+    "Record the options you chose (batch correction, permutations) with the",
+    "results: they change the estimates."
   ), file.path(dir, "WEB_APP_STEPS.txt"))
 
   say("CIBERSORTx[", resolution, "]: see ", file.path(dir, "WEB_APP_STEPS.txt"))
   invisible(list(ref = f_ref, mixture = f_mix, dir = dir))
 }
 
-#' Read a downloaded CIBERSORTx results table back into the standard contract.
-run_cibersortx <- function(bulk_counts, sl, cfg, resolution) {
-  t0  <- Sys.time()
-  dir <- file.path(cfg$methods$CIBERSORTx$results_dir, resolution)
-  hit <- list.files(dir, pattern = "CIBERSORTx.*\\.(txt|csv|tsv)$",
-                    full.names = TRUE, ignore.case = TRUE)
-  if (!length(hit)) {
-    say("CIBERSORTx[", resolution, "]: no results found in ", dir, " -- skipping. ",
-        "Run export_cibersortx_inputs() first.")
-    return(NULL)
+#' Import a downloaded CIBERSORTx results table as a fit file.
+#'
+#' @param file  the results table named in methods$CIBERSORTx$results_files
+#'   (.txt/.tsv tab-separated, or .csv). Re-imported whenever it is newer than
+#'   the existing fit, or a different file is named.
+#' @param states the truth state names for this resolution; the web app can
+#'   mangle labels (spaces, dashes), so names are matched ignoring case and
+#'   punctuation, and any that cannot be matched are reported.
+#' @return the fit path, invisibly, or NULL when the file is missing
+import_cibersortx <- function(file, resolution, fit_file, states = NULL, force = FALSE) {
+  if (!file.exists(file)) {
+    say("CIBERSORTx[", resolution, "]: WARNING results_files$", resolution,
+        " not found: ", file, " -- skipped")
+    return(invisible(NULL))
   }
-  f   <- hit[1]
-  say("CIBERSORTx[", resolution, "]: reading ", basename(f))
+  f <- file
+  if (!force && file.exists(fit_file)) {
+    old <- tryCatch(readRDS(fit_file)$source_file, error = function(e) NULL)
+    if (identical(old, f) && file.mtime(fit_file) >= file.mtime(f)) {
+      say("CIBERSORTx[", resolution, "]: ", basename(f), " already imported")
+      return(invisible(fit_file))
+    }
+  }
+
   sep <- if (grepl("\\.csv$", f, ignore.case = TRUE)) "," else "\t"
   df  <- utils::read.delim(f, sep = sep, header = TRUE, check.names = FALSE,
                            stringsAsFactors = FALSE)
+  rn <- as.character(df[[1]]); df <- df[, -1, drop = FALSE]
+  # CIBERSORTx appends per-sample diagnostics that are not cell types
+  diag <- c("P-value", "P.value", "Correlation", "RMSE", "Absolute score (sig.score)",
+            "Absolute.score..sig.score.")
+  df <- df[, !colnames(df) %in% diag, drop = FALSE]
+  m  <- as.matrix(df); storage.mode(m) <- "double"; rownames(m) <- rn   # samples x states
 
-  rn <- df[[1]]; df <- df[, -1, drop = FALSE]
-  # CIBERSORTx appends diagnostics that are not cell types
-  drop <- c("P-value", "Correlation", "RMSE", "Absolute score (sig.score)")
-  df   <- df[, !colnames(df) %in% drop, drop = FALSE]
-  m    <- as.matrix(df); rownames(m) <- rn       # samples x states
+  if (!is.null(states)) {
+    key <- function(x) gsub("[^a-z0-9]", "", tolower(x))
+    idx <- match(key(colnames(m)), key(states))
+    if (anyNA(idx))
+      say("CIBERSORTx[", resolution, "]: WARNING ", sum(is.na(idx)),
+          " column(s) match no truth state and are dropped: ",
+          paste(colnames(m)[is.na(idx)], collapse = ", "))
+    m <- m[, !is.na(idx), drop = FALSE]
+    colnames(m) <- states[idx[!is.na(idx)]]
+    absent <- setdiff(states, colnames(m))
+    if (length(absent))
+      say("CIBERSORTx[", resolution, "]: WARNING ", length(absent),
+          " truth state(s) missing from the results: ", paste(absent, collapse = ", "))
+  }
 
-  list(method = "CIBERSORTx", resolution = resolution,
-       props  = as_abundance(m, samples = colnames(bulk_counts),
-                             method = "CIBERSORTx"),
-       draws = NULL, native_bulk = NULL, extra = NULL,
-       runtime = as.numeric(difftime(Sys.time(), t0, units = "secs")))
+  fit <- list(method = "CIBERSORTx", resolution = resolution,
+              props  = as_abundance(t(m), samples = rn, method = "CIBERSORTx"),
+              draws = NULL, native_bulk = NULL, extra = NULL,
+              engine = "CIBERSORTx web app", source_file = f,
+              runtime = NA_real_)
+  dir.create(dirname(fit_file), showWarnings = FALSE, recursive = TRUE)
+  saveRDS(fit, fit_file)
+  say(sprintf("CIBERSORTx[%s]: imported %s -> %d states x %d samples",
+              resolution, basename(f), nrow(fit$props), ncol(fit$props)))
+  invisible(fit_file)
 }

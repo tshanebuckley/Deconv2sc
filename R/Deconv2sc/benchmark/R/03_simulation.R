@@ -8,7 +8,8 @@
 #   $sim_counts  samples x types   how many cells of each type went into each
 #                                  pseudo-bulk sample  <- the ground truth
 #   $sim_percent samples x types   the same thing as percentages
-#   $mk_d1       cellMarkers       the signature cellGeometry already built
+#   ($mk_d1, the signature the simulation was generated against, is NOT used:
+#    COMPASS rebuilds its own from the raw atlases -- see 14_compass.R)
 #
 # MERGING. The CD4 and CD8 files were generated over the same 70,777 genes in
 # the same order and the same 25 sample ids, so:
@@ -24,27 +25,48 @@
 # mixing ratio.
 # ---------------------------------------------------------------------------
 
-#' Read the two simulation RDS files, cached as a list.
-load_simulation <- function(cfg, force = FALSE) {
-  cache <- file.path(cfg$project$cache_dir, "simulation.rds")
+#' The simulation settings for one resolution: the shared `simulation:` block
+#' with that resolution's own `simulation:` overrides applied on top. Any key
+#' can be overridden -- files, truth_slot, bulk_slot, merge.
+sim_for <- function(cfg, resolution) {
+  over <- cfg$resolutions[[resolution]]$simulation %||% list()
+  base <- cfg$simulation %||% list()
+  if (!is.null(over$files)) base$files <- NULL      # replace the file set, don't merge it
+  utils::modifyList(base, over)
+}
+
+#' Read one resolution's simulation RDS files, cached as a list.
+load_simulation <- function(cfg, resolution, force = FALSE) {
+  cache <- file.path(cfg$project$cache_dir, sprintf("simulation_%s.rds", resolution))
+  src <- sim_for(cfg, resolution)
+  # the cache remembers the settings it was built from; change any of them
+  # (files, slots) in config.yml and it is rebuilt rather than silently reused
   if (!force && file.exists(cache)) {
-    say("simulation: reusing cache ", basename(cache))
-    return(readRDS(cache))
+    cached <- readRDS(cache)
+    if (identical(cached$settings, src)) {
+      say("simulation[", resolution, "]: reusing cache ", basename(cache))
+      return(cached$data)
+    }
+    say("simulation[", resolution, "]: settings changed since the cache was built -- re-reading")
   }
-  src <- cfg$simulation
+  if (!length(src$files))
+    stop("simulation[", resolution, "]: no files -- set simulation$files, or ",
+         "resolutions$", resolution, "$simulation$files")
   out <- list()
   for (cmp in names(src$files)) {
     f <- src$files[[cmp]]
-    if (!file.exists(f)) stop("simulation: '", cmp, "' file not found: ", f)
-    say("simulation: reading ", cmp, " <- ", basename(f))
+    if (!file.exists(f)) stop("simulation[", resolution, "]: '", cmp, "' file not found: ", f)
+    say("simulation[", resolution, "]: reading ", cmp, " <- ", basename(f))
     s <- readRDS(f)
-    miss <- setdiff(c(src$bulk_slot, src$truth_slot), names(s))
+    need <- c(src$bulk_slot, src$truth_slot)
+    miss <- setdiff(need, names(s))
     if (length(miss))
-      stop("simulation[", cmp, "]: missing slot(s) ", paste(miss, collapse = ", "),
-           ". Available: ", paste(names(s), collapse = ", "))
+      stop("simulation[", resolution, "/", cmp, "]: ", basename(f), " has no slot(s) ",
+           paste(miss, collapse = ", "), ". Available: ", paste(names(s), collapse = ", "),
+           ". Each resolution needs ground truth AT THAT RESOLUTION -- point ",
+           "resolutions$", resolution, "$simulation at a simulation that has it.")
     out[[cmp]] <- list(bulk  = as.matrix(s[[src$bulk_slot]]),
                        truth = as.matrix(s[[src$truth_slot]]),
-                       mk    = s[[src$markers_slot %||% "mk_d1"]],
                        compartment = s$compartment %||% cmp)
     say(sprintf("  %s: bulk %d x %d, truth %d x %d (%s)",
                 cmp, nrow(out[[cmp]]$bulk), ncol(out[[cmp]]$bulk),
@@ -53,7 +75,7 @@ load_simulation <- function(cfg, force = FALSE) {
     rm(s); gc(verbose = FALSE)
   }
   dir.create(dirname(cache), showWarnings = FALSE, recursive = TRUE)
-  saveRDS(out, cache)
+  saveRDS(list(settings = src, data = out), cache)
   out
 }
 
@@ -100,18 +122,6 @@ merge_sim_truth <- function(sim) {
   say(sprintf("truth: %d states x %d samples", ncol(m), nrow(m)))
   renorm_cols(t(m), total = 1)                # states x samples, sums to 1
 }
-
-#' Merge the per-compartment cellMarkers objects (the cheap COMPASS route --
-#' reuses the signature the simulation was generated against instead of
-#' rebuilding it from the raw Seurat objects).
-merge_sim_markers <- function(sim, transform = "none") {
-  mks <- lapply(sim, function(x) x$mk)
-  if (any(vapply(mks, is.null, logical(1))))
-    stop("merge_sim_markers(): a compartment has no markers slot")
-  Reduce(function(a, b) cellGeometry::mergeMarkers(mk1 = a, mk2 = b,
-                                                   transform = transform), mks)
-}
-
 
 # ---------------------------------------------------------------------------
 # single_cell$mode = "seurat" -- for when the truth stops coming from the

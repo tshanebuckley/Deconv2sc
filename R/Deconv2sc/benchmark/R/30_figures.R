@@ -88,9 +88,11 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
     dplyr::select(dplyr::all_of(c(need, "lineage", "r2_lo", "r2_hi", "rmse_lo", "rmse_hi"))) |>
     dplyr::mutate(panel = if (dplyr::n_distinct(.data$resolution) > 1L)
                             paste(.data$resolution, .data$lineage) else .data$lineage,
-                  panel = factor(.data$panel, levels = unique(
-                    c(grep("All", unique(.data$panel), value = TRUE),
-                      sort(unique(.data$panel))))))
+                  # grouped by resolution, then the pooled "All" panel before
+                  # the lineages: depth1 All, depth1 CD4, depth1 CD8, depth2 All ...
+                  .ord = order(.data$resolution, .data$lineage != "All", .data$lineage),
+                  panel = factor(.data$panel, levels = unique(.data$panel[.data$.ord]))) |>
+    dplyr::select(-".ord")
   if (!nrow(d)) { say("figure: no scored methods yet -- nothing to plot"); return(invisible(NULL)) }
 
   n_ci <- sum(is.finite(d$r2_lo))
@@ -130,7 +132,7 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
                                            .data$lo, .data$hi)),
                  linewidth = 0.5, colour = "grey15", na.rm = TRUE, inherit.aes = FALSE) +
     geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-    facet_grid(metric ~ panel, scales = "free_y",
+    facet_grid(metric ~ panel, scales = "free", space = "free_x",
                labeller = labeller(metric = label_parsed)) +
     scale_fill_brewer(palette = "Set2", drop = TRUE) +
     # No subtitle by request. R^2 is 1 - SS_res/SS_tot and RMSE is in percentage
@@ -166,9 +168,14 @@ plot_compass_se <- function(se_tbl, bars = "ci", level = 0.95, file = NULL,
 
   if (!"lineage" %in% names(se_tbl))
     se_tbl$lineage <- state_lineage(se_tbl$state)
+  multi_res <- "resolution" %in% names(se_tbl) && dplyr::n_distinct(se_tbl$resolution) > 1L
+  se_tbl$panel <- if (multi_res) paste(se_tbl$resolution, se_tbl$lineage) else se_tbl$lineage
+  # height follows the longest panel so state labels never overlap
+  n_rows <- max(table(se_tbl$panel))
+  height <- max(height, 1.6 + 0.24 * n_rows * ceiling(dplyr::n_distinct(se_tbl$panel) / 2))
 
   d <- se_tbl |>
-    dplyr::mutate(state = stats::reorder(.data$state, .data$mean_truth),
+    dplyr::mutate(state = tidytext_reorder(.data$state, .data$mean_truth, .data$panel),
                   lo = if (identical(bars, "ci")) pmax(.data$mean_lower, 0)
                        else pmax(.data$mean_est - .data$mean_se, 0),
                   hi = if (identical(bars, "ci")) .data$mean_upper
@@ -182,6 +189,7 @@ plot_compass_se <- function(se_tbl, bars = "ci", level = 0.95, file = NULL,
   p <- ggplot(d, aes(x = .data$state)) +
     geom_col(aes(y = .data$mean_est), fill = "#4C72B0", colour = "grey20",
              linewidth = 0.25, width = 0.7) +
+    scale_x_discrete(labels = function(x) sub("___.*$", "", x)) +
     geom_errorbar(aes(ymin = .data$lo, ymax = .data$hi),
                   width = 0.25, linewidth = 0.4, colour = "grey15", na.rm = TRUE) +
     geom_point(aes(y = .data$mean_truth, shape = "single-cell truth"),
@@ -189,7 +197,7 @@ plot_compass_se <- function(se_tbl, bars = "ci", level = 0.95, file = NULL,
     coord_flip() +
     # free_y so each lineage shows only its own states; 26 in one column is
     # unreadable and the CD4/CD8 split is the natural grouping anyway
-    facet_wrap(~ lineage, scales = "free_y") +
+    facet_wrap(~ panel, scales = "free_y", ncol = 2) +
     scale_shape_manual(values = c("single-cell truth" = 18), name = NULL) +
     labs(x = NULL, y = "cell-type proportion (%)",
          title = "COMPASS estimates with cellGeometry uncertainty",
@@ -213,6 +221,12 @@ plot_scatter <- function(tidy_tbl, file = NULL, width = 9, height = 6, dpi = 300
     theme_bench() + theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
 
   .save(p, file, width, height, dpi)
+}
+
+#' reorder() within facets: a state name can occur under two resolutions, so
+#' order by (state, panel) and strip the panel suffix when labelling.
+tidytext_reorder <- function(x, by, within) {
+  stats::reorder(paste(x, within, sep = "___"), by)
 }
 
 .save <- function(p, file, width, height, dpi) {

@@ -272,3 +272,36 @@ metric_ci_from_se <- function(est, se, truth, rdf = Inf, level = 0.95,
     ci_level = level, ci_draws = n_draws, ci_rdf = rdf,
     ci_source = "propagated cellGeometry se()")
 }
+
+# ---------------------------------------------------------------------------
+# States a method does not report
+#
+# A method can return fewer states than the truth has -- COMPASS's
+# marker_pipeline() drops cell types whose signature it cannot separate, and a
+# CIBERSORTx signature can lose one. scoring$missing_states decides how that is
+# scored, and it is logged for every fit where it matters:
+#
+#   "zero" (default)  the missing state is an estimate of 0. Every method is
+#                     scored on the same full set of truth states, so a method
+#                     that drops a state pays for the cells it cannot place.
+#   "drop"            score only the states the method reports, renormalising
+#                     the truth AND the estimate to sum to 1 over them. Answers
+#                     "how well does it apportion what it does model", on a
+#                     smaller and easier problem than the other methods face.
+# ---------------------------------------------------------------------------
+reconcile_states <- function(est, truth, policy = "zero", label = "") {
+  policy <- match.arg(policy, c("zero", "drop"))
+  miss <- setdiff(rownames(truth), rownames(est))
+  if (!length(miss)) return(list(est = est, truth = truth))
+  share <- mean(colSums(truth[miss, , drop = FALSE])) * 100
+  say(sprintf("  %s: %d of %d truth state(s) not reported (%.1f%% of cells on average) -> '%s': %s",
+              label, length(miss), nrow(truth), share, policy, paste(miss, collapse = ", ")))
+  if (policy == "zero") {
+    pad <- matrix(0, length(miss), ncol(est), dimnames = list(miss, colnames(est)))
+    list(est = rbind(est, pad)[c(rownames(truth), setdiff(rownames(est), rownames(truth))), , drop = FALSE],
+         truth = truth)
+  } else {
+    k <- intersect(rownames(truth), rownames(est))
+    list(est = renorm_cols(est[k, , drop = FALSE], 1), truth = renorm_cols(truth[k, , drop = FALSE], 1))
+  }
+}

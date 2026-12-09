@@ -1,22 +1,21 @@
 # ---------------------------------------------------------------------------
 # 14_compass.R -- COMPASS, through the Deconv2sc convenience functions
 #
-# Two routes to the signature matrix, set by methods$COMPASS$markers_source:
+# The signature is always rebuilt from the raw TCellMap atlases, exactly as
+# parameters/build_TCM.R does, so marker_pipeline()'s signature optimisations
+# are part of what is benchmarked:
 #
-#   "simulation"  (default) merge the cellMarkers objects the simulation files
-#                 already carry ($mk_d1), via cellGeometry::mergeMarkers.
-#                 Free, and guarantees the signature is the one the pseudo-bulk
-#                 was generated against.
+#   build_cell_markers(CD4.rds, label, filters.file)   utils.R    } per lineage
+#   build_cell_markers(CD8.rds, label, filters.file)   utils.R    }
+#   cellGeometry::mergeMarkers(cd4, cd8, "none")
+#   marker_pipeline(tcm)$mk_deconv                     markers.R
+#   deconvolve(markers.rds, bulk)                      deconv.R
 #
-#   "seurat"      rebuild from the raw TCM atlases, as run.Rmd does:
-#                   build_cell_markers(CD4.rds, label, filters.file)   utils.R
-#                   build_cell_markers(CD8.rds, label, filters.file)   utils.R
-#                   cellGeometry::mergeMarkers(cd4, cd8, "none")
-#                   marker_pipeline(tcm)$mk_deconv                     markers.R
-#                 Hours of compute and ~64 GB; use it when the context filter or
-#                 the label column differs from what the collaborator ran.
-#
-# Either way the fit goes through deconvolve() (deconv.R).
+# Settings: methods$COMPASS$markers and $marker_pipeline in config.yml hold
+# OVERRIDES only, passed through by name; anything not listed takes the
+# function's own default in ../R, so the benchmark follows your package. The
+# markers are cached per resolution and rebuilt whenever an input file, the
+# context YAML, the label column or any of those settings changes.
 #
 # ---------------------------------------------------------------------------
 # UNCERTAINTY: cellGeometry's own standard errors, no resampling
@@ -52,8 +51,10 @@
   if (isTRUE(opt$use_library)) {
     suppressPackageStartupMessages(library(Deconv2sc)); return(invisible("library"))
   }
-  src <- normalizePath(opt$deconv2sc_src %||% file.path(cfg$root, "..", "R"),
-                       mustWork = FALSE)
+  # deconv2sc_src is already resolved by load_config(); null means the package
+  # sources that sit beside this benchmark directory (../R from the code dir)
+  src <- opt$deconv2sc_src %||%
+           normalizePath(file.path(cfg$code_dir, "..", "R"), winslash = "/", mustWork = FALSE)
   if (!dir.exists(src))
     stop("COMPASS: no Deconv2sc sources at '", src,
          "'. Set methods$COMPASS$deconv2sc_src in config.yml.")
@@ -69,68 +70,57 @@
 
 # -- signature matrix -------------------------------------------------------
 #' @return path to the markers RDS deconvolve() consumes
-compass_build_markers <- function(cfg, resolution, sim = NULL, force = FALSE) {
-  opt <- cfg$methods$COMPASS
-  out <- file.path(cfg$project$cache_dir, "compass", resolution)
-  rds <- file.path(out, "markers.rds")
-  if (!force && file.exists(rds)) {
-    say("COMPASS[", resolution, "]: reusing cached markers")
+compass_build_markers <- function(cfg, resolution, force = FALSE) {
+  opt   <- cfg$methods$COMPASS
+  out   <- file.path(cfg$project$cache_dir, "compass", resolution)
+  rds   <- file.path(out, "markers.rds")
+  stamp <- file.path(out, "markers_settings.rds")
+  lab   <- cfg$atlas$label_cols
+  ctx   <- opt$context_yaml
+  if (!is.null(ctx) && !file.exists(ctx))
+    stop("COMPASS: context_yaml not found: ", ctx,
+         " -- point it at your filters YAML (metadata column -> allowed values) or set it to null")
+  inputs <- c(cfg$atlas$cd4_rds, cfg$atlas$cd8_rds, ctx)
+  settings <- list(cd4 = cfg$atlas$cd4_rds, cd8 = cfg$atlas$cd8_rds,
+                   label_cd4 = lab$cd4[[resolution]], label_cd8 = lab$cd8[[resolution]],
+                   context_yaml = ctx, markers = opt$markers, merge = opt$merge_transform,
+                   marker_pipeline = opt$marker_pipeline,
+                   mtimes = as.numeric(file.mtime(inputs)))
+  if (!force && file.exists(rds) && file.exists(stamp) && identical(readRDS(stamp), settings)) {
+    say("COMPASS[", resolution, "]: reusing cached markers ", rds)
     return(rds)
   }
+  if (file.exists(rds)) say("COMPASS[", resolution, "]: inputs or settings changed -- rebuilding markers")
   dir.create(out, showWarnings = FALSE, recursive = TRUE)
-
-  if (identical(opt$markers_source %||% "simulation", "simulation")) {
-    if (is.null(sim)) stop("COMPASS: markers_source='simulation' needs the simulation object")
-    say("COMPASS[", resolution, "]: merging the simulation's own cellMarkers")
-    mk <- merge_sim_markers(sim, transform = opt$markers$merge_transform %||% "none")
-    saveRDS(mk, rds)
-    say(sprintf("COMPASS[%s]: %d marker genes, %d cell types -> %s",
-                resolution, length(unlist(mk$geneset)),
-                ncol(mk$genemeans_filtered), rds))
-    return(rds)
-  }
-
-  # ---- rebuild from the raw atlases ----
-  ctx <- opt$context_yaml
-  if (is.null(ctx)) { ctx <- NA; say("COMPASS: context_yaml null -- no cell filtering") }
-  else {
-    ctx <- file.path(cfg$root, ctx)
-    if (!file.exists(ctx))
-      stop("COMPASS: context_yaml '", ctx, "' not found. Point it at your filters ",
-           "YAML (metadata column -> allowed values) or set it to null.")
-    ctx <- normalizePath(ctx)
-  }
-  mko <- opt$markers %||% list()
-  lab <- cfg$atlas$label_cols
+  if (is.null(ctx)) say("COMPASS: context_yaml null -- no cell filtering")
 
   .build <- function(file, label, tag) {
-    say(sprintf("COMPASS[%s]: cellMarkers on %s (label '%s')", resolution, tag, label))
-    build_cell_markers(sobj.file = file, label = label, path = NA, filters.file = ctx,
-                       nsubclass     = mko$nsubclass     %||% 25,
-                       expfilter     = mko$expfilter     %||% 0.5,
-                       noisefilter   = mko$noisefilter   %||% 2,
-                       noisefraction = mko$noisefraction %||% 0.25,
-                       min_cells     = mko$min_cells     %||% 1,
-                       dual_mean     = mko$dual_mean     %||% TRUE,
-                       meanFUN       = mko$meanFUN       %||% "logmean",
-                       assay = cfg$atlas$assay %||% "RNA",
-                       layer = mko$layer %||% "counts",
-                       sliceMem = mko$sliceMem %||% 16,
-                       cores = mko$cores %||% NA, verbose = TRUE)
+    if (is.null(label)) stop("atlas$label_cols$", tolower(tag), " has no '", resolution, "' entry")
+    say(sprintf("COMPASS[%s]: build_cell_markers on %s (label '%s')", resolution, tag, label))
+    do.call(build_cell_markers, c(list(sobj.file = file, label = label,
+                                       filters.file = ctx %||% NA),
+                                  opt$markers %||% list()))
   }
   cd4 <- .build(cfg$atlas$cd4_rds, lab$cd4[[resolution]], "CD4")
   cd8 <- .build(cfg$atlas$cd8_rds, lab$cd8[[resolution]], "CD8")
   say("COMPASS[", resolution, "]: mergeMarkers(CD4, CD8)")
   tcm <- cellGeometry::mergeMarkers(mk1 = cd4, mk2 = cd8,
-                                    transform = mko$merge_transform %||% "none")
+                                    transform = opt$merge_transform %||% "none")
   rm(cd4, cd8); gc(verbose = FALSE)
 
-  pipe <- marker_pipeline(tcm, out_dir = out, prefix = paste0("markers_", resolution))
+  say("COMPASS[", resolution, "]: marker_pipeline")
+  pipe <- do.call(marker_pipeline, c(list(tcm, out_dir = out,
+                                          prefix = paste0("markers_", resolution)),
+                                     opt$marker_pipeline %||% list()))
   if (length(pipe$dropped))
     say(sprintf("COMPASS[%s]: marker_pipeline dropped %d cell type(s): %s",
                 resolution, length(pipe$dropped), paste(pipe$dropped, collapse = ", ")))
   saveRDS(pipe$mk_deconv, rds)
   saveRDS(pipe, file.path(out, "marker_pipeline.rds"))
+  saveRDS(settings, stamp)
+  say(sprintf("COMPASS[%s]: %d marker genes, %d cell types -> %s", resolution,
+              length(unique(unlist(pipe$mk_deconv$geneset))),
+              ncol(pipe$mk_deconv$genemeans), rds))
   rds
 }
 
@@ -138,8 +128,10 @@ compass_build_markers <- function(cfg, resolution, sim = NULL, force = FALSE) {
 # -- bulk in the layout load_bulk_rnaseq() expects --------------------------
 compass_bulk_dir <- function(bulk_counts, cfg, resolution) {
   opt <- cfg$methods$COMPASS
-  if (!is.null(opt$bulk_dir))
-    return(normalizePath(file.path(cfg$root, opt$bulk_dir), mustWork = TRUE))
+  if (!is.null(opt$bulk_dir)) {
+    if (!dir.exists(opt$bulk_dir)) stop("methods$COMPASS$bulk_dir not found: ", opt$bulk_dir)
+    return(opt$bulk_dir)
+  }
   d <- file.path(cfg$project$cache_dir, "compass", resolution, "bulk")
   dir.create(d, showWarnings = FALSE, recursive = TRUE)
   f <- file.path(d, "counts.csv")
@@ -173,7 +165,7 @@ compass_bulk_dir <- function(bulk_counts, cfg, resolution) {
              outlier_method    = d$outlier_method    %||% "cooks",
              outlier_cutoff    = d$outlier_cutoff    %||% 1,
              outlier_quantile  = d$outlier_quantile  %||% 0.9,
-             verbose = verbose, save_markers = FALSE)
+             verbose = verbose)
 }
 
 #' fit$subclass$output is samples x types in CELL COUNTS.
@@ -260,13 +252,12 @@ compass_uncertainty <- function(fit, point, level = 0.95, type = "var.e") {
 
 
 # ===========================================================================
-run_compass <- function(bulk_counts, sl, cfg, resolution, sim = NULL) {
+run_compass <- function(bulk_counts, sl, cfg, resolution) {
   t0  <- Sys.time()
   opt <- cfg$methods$COMPASS
   .compass_load_deconv2sc(cfg)
 
-  markers_rds <- compass_build_markers(cfg, resolution, sim = sim,
-                                       force = isTRUE(opt$force_markers))
+  markers_rds <- compass_build_markers(cfg, resolution, force = isTRUE(opt$force_markers))
   bulk_dir    <- compass_bulk_dir(bulk_counts, cfg, resolution)
 
   out_path <- file.path(cfg$project$out_dir, "compass", resolution)

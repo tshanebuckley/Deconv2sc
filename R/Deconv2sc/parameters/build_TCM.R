@@ -25,9 +25,16 @@ tcm.out = marker_pipeline(
   )
 )
 
+# single_marker_heatmap(
+#   tcm,
+#   out_dir = markers.dir,
+#   filename = fname("tcm_heatmap")
+# )
+
 # save the markers
 saveRDS(
   tcm.out$mk_deconv,
+  # tcm,
   paste0(markers.dir, "/tcm.rds")
 )
 

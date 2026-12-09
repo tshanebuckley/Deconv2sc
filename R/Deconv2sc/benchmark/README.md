@@ -7,10 +7,18 @@ sample, on the TCellMap CD4 + CD8 atlases and the sigNATURE simulation.
 Output: R² and RMSE per method (a bar graph plus the table behind it), plus
 cellGeometry's own standard errors for COMPASS and their 95% coverage.
 
-Deconvolution calls for MuSiC / Bisque / BayesPrism / CIBERSORTx are ported
-from [yushannn/BALbenchmark](https://github.com/yushannn/BALbenchmark); each
-runner's header cites the upstream line range. COMPASS runs through the
-Deconv2sc functions in `../R`.
+MuSiC, Bisque and BayesPrism run through
+[omnideconv](https://github.com/omnideconv/omnideconv)'s `deconvolute()`
+(`R/10_omnideconv.R`), so their calls and defaults are omnideconv's. COMPASS
+runs through the Deconv2sc functions in `../R`. CIBERSORTx goes through its
+web app (`R/13_cibersortx.R`).
+
+**Paths.** Every path in `config.yml` may be absolute or relative. Relative
+paths are relative to the directory that holds the config file — not to the
+directory you run from — so `Rscript /anywhere/run_benchmark.R --config
+/ix/.../config.yml` works from any working directory. Nothing reads
+environment variables; the config file and the command line are the only
+inputs.
 
 ---
 
@@ -33,14 +41,8 @@ truth starts coming from an independent dataset; nothing else changes.
 Lines marked `<-- SET ME`: the four file paths, `atlas$label_cols` (both
 `depth1_label`), and `atlas$sample_col`.
 
-**`atlas$sample_col` is the one I could not verify** — the atlas RDS files are
-1.25 GB and 831 MB and would not load in the sandbox. MuSiC and Bisque use it
-to model cross-subject variance *in the reference* (nothing to do with the 25
-pseudo-bulk samples). Check it with:
-
-```r
-names(readRDS("data/CD8_with_depth2.rds")@meta.data)
-```
+MuSiC and Bisque use `atlas$sample_col` to model cross-subject variance *in
+the reference* (nothing to do with the 25 pseudo-bulk samples).
 
 TCellMap's metadata is `cell.type`, `TissueType`, `CancerType`, `batch`,
 `depth1_label`, `depth2_label` — **there is no donor column**, so `sample_col`
@@ -50,8 +52,8 @@ people, so MuSiC ends up down-weighting batch-unstable genes rather than
 biologically variable ones. Worth a sentence in the write-up. `null` is also
 valid and gives one pseudo-donor per lineage.
 
-`TissueType` and `CancerType` are the columns to put in `context_yaml` if you
-switch COMPASS to `markers_source: "seurat"`.
+`TissueType` and `CancerType` are the columns to put in COMPASS's
+`context_yaml`.
 
 ### Keeping the reference tractable
 
@@ -62,11 +64,10 @@ all densify somewhere. Two knobs cut it to ~52,000 cells × ~2,000 genes:
 ```yaml
 atlas:
   max_cells_per_state: 2000        # stratified, seeded
-  gene_subset: {mode: "markers", pad_hvg: 1500}
+  gene_subset: {mode: "hvg", n_hvg: 3000}
 ```
 
-`mode: "markers"` uses the union of the simulation's own marker genes — the
-space the pseudo-bulk signal actually lives in. Both are applied in
+Both are applied in
 `atlas_slice()`, *after* the merge, so the cache stays full-size and you can
 change either without rebuilding it. COMPASS is unaffected either way.
 
@@ -74,50 +75,102 @@ change either without rebuilding it. COMPASS is unaffected either way.
 
 ## 2. Running it
 
-### Locally
+### Install (once, on a node with internet)
 
 ```bash
-Rscript install.R
-Rscript run_benchmark.R --stage prepare
-Rscript run_benchmark.R --stage method --methods COMPASS
-Rscript run_benchmark.R --stage collect
-Rscript run_benchmark.R                      # all three, in order
+Rscript /path/to/benchmark/install.R --config /path/to/config.yml
+```
+
+Installs into `project$r_lib` if set (that library is then put first on the
+search path of every run, so no `R_LIBS` is needed), and clones omnideconv to
+`omnideconv$src` at commit `omnideconv$ref`. Two pins matter and are handled
+there: **MuSiC must be omnideconv's fork (0.3.0)** — upstream MuSiC ≥ 1.0
+has a different API and breaks omnideconv's wrapper — and **BayesPrism needs
+NMF ≥ 0.30.4.900 from `renozao/NMF@devel`**; CRAN's NMF 0.21 makes
+BayesPrism's install fail.
+
+`omnideconv$load: "source"` (default) runs omnideconv's own R files from that
+clone without loading the package. Loading the package runs its `.onLoad`,
+which installs Miniconda and creates a Python env the first time, for methods
+this benchmark does not use. `"package"` is there if you prefer it.
+
+### Interactively
+
+```bash
+Rscript run_benchmark.R --config config.yml                     # prepare -> methods -> collect
+Rscript run_benchmark.R --config config.yml --stage method --methods COMPASS
+Rscript run_benchmark.R --config config.yml --stage collect      # re-score / re-plot only
 ```
 
 ### On Slurm
 
 ```bash
-bash slurm/submit_all.sh            # prepare -> 4 methods in parallel -> collect
-bash slurm/submit_all.sh BayesPrism # one method, then collect
+Rscript run_benchmark.R --config /abs/config.yml --stage submit --dry-run   # write scripts, inspect
+Rscript run_benchmark.R --config /abs/config.yml --stage submit             # write and submit
+Rscript run_benchmark.R --config /abs/config.yml --stage submit --methods MuSiC
 ```
 
-Each method writes `results/fits/<METHOD>__<resolution>.rds` and **the driver
-skips any method whose file already exists**, so resubmitting one method never
-re-runs the others, and changing the scoring or figures costs only `collect`.
-`--force` overrides; deleting one `fits/*.rds` is the surgical redo.
-Per-method resource requests and their basis are in
-[slurm/README.md](slurm/README.md).
+R writes one plain sbatch script per job to `<out_dir>/slurm/` and submits
+them chained: `prepare` → one job per enabled method (`afterok`) → `collect`
+(`afterany`, so one failure still yields a report). Each script contains the
+absolute path to `run_benchmark.R`, the absolute config path and the method
+name, so it can be read, edited and resubmitted by hand with plain `sbatch`.
+Account, partition, the setup lines (`module load ...` or a pixi shell hook),
+the `Rscript` command and per-job time/memory/CPUs all come from the `slurm:`
+block of `config.yml`. Logs go to `slurm$log_dir`.
 
-### CIBERSORTx needs a manual lap
+Each method writes `<out_dir>/fits/<METHOD>__<resolution>.rds`, and **a method
+whose file exists is skipped** — both by `--stage method` and by `submit`,
+which does not resubmit it. Changing the scoring or figures costs only
+`collect`. `--force` overrides; deleting one `fits/*.rds` is the surgical redo.
 
-Not an R package. The run writes `results/cibersortx_input/<resolution>/` with
-the two txt files and a ready-made `docker run` line. Put the downloaded
-`CIBERSORTx_Results.txt` in `data/cibersortx/<resolution>/` and rerun
-`collect`. Until then it is skipped with a message and the other four still score.
+### CIBERSORTx goes through the web app, on its own
+
+CIBERSORTx is closed source (free for non-commercial use under a Stanford
+licence; patented) and has no validated open reimplementation, so it runs on
+the web app and is kept apart from the other methods (no `enabled`, no job in
+`--stage submit`):
+
+1. `Rscript run_benchmark.R --config ... --stage cibersortx` (add `--slurm` to
+   run it as its own job) writes, per resolution, the reference and mixture
+   files and a `WEB_APP_STEPS.txt` saying what to click, under `export_dir`.
+2. Run the two web-app modules and download the results table anywhere.
+3. Name it in `methods$CIBERSORTx$results_files: {depth1: /path/..._Results.txt}`
+   and run `--stage collect`, which imports and scores it with the rest
+   (cell-type names are matched even if the web app changed punctuation).
+
+### Several resolutions
+
+Every entry under `resolutions:` is run (`--resolutions` narrows it). Each needs
+an atlas label column (`atlas$label_cols$cd4/cd8$<res>`) and pseudo-bulk with
+ground truth **at that resolution**: by default the shared `simulation:` block,
+overridable per resolution with its own `simulation:` (files, `truth_slot`,
+`markers_slot`, ...). The current sigNATURE files carry depth1 truth only, so
+depth2 waits on a depth2 simulation. Inputs, fits, tables and figure panels are
+all per resolution. Add a resolution after the atlas merge was cached and
+`prepare --force` rebuilds it (it says so if needed).
 
 ### COMPASS
 
-Runs through the Deconv2sc functions, and by default takes the cheap route to
-the signature:
+Always rebuilds its signature from the raw atlases, exactly as
+`parameters/build_TCM.R` does: `build_cell_markers()` per lineage (with
+`context_yaml` as the filter) → `cellGeometry::mergeMarkers()` →
+`marker_pipeline()` → `deconvolve()`. `methods$COMPASS$markers` and
+`$marker_pipeline` hold overrides only; everything else takes your function
+defaults in `../R`. Markers are cached per resolution and rebuilt when an input
+file or setting changes. The job is sized like `build_TCM.sh` (512 GB, 12 CPUs,
+`smp`).
 
-```yaml
-markers_source: "simulation"   # merge the $mk_d1 objects the sim files carry
-# markers_source: "seurat"     # rebuild: build_cell_markers -> mergeMarkers -> marker_pipeline
-```
+`marker_pipeline()` can drop cell types it cannot separate. A truth state a
+method does not report is scored as an estimate of 0 by default
+(`scoring$missing_states: zero`), so every method is scored on the same states;
+`drop` scores only the reported states instead. Either way it is logged.
 
-`"simulation"` is free and guarantees the signature is the one the pseudo-bulk
-was generated against. Use `"seurat"` when the context filter or label column
-differs from what the collaborator ran — that costs hours and ~96 GB.
+### Reference gene subset
+
+MuSiC, Bisque and BayesPrism see the top `atlas$gene_subset$n_hvg` (3,000)
+highly variable genes of log-normalised expression, chosen independently of
+every method's own marker selection.
 
 ---
 
@@ -194,15 +247,17 @@ zero content.
 
 ```
 config.yml                 <- the only file you edit
-run_benchmark.R            <- staged driver (prepare | method | collect)
+run_benchmark.R            <- staged driver (prepare | method | collect | all | submit)
 install.R
-R/00_utils.R               config, IO, CPM, row_vars, the states x samples contract
+R/00_config.R              config loading and the one path-resolution rule
+R/00_utils.R               IO, CPM, row_vars, the states x samples contract
 R/01_prepare_tcm.R         CD4 + CD8 Seurat merge, subsampling, gene subset
 R/03_simulation.R          load + merge sim_bulk and sim_counts
-R/10_music.R  11_bisque.R  12_bayesprism.R  13_cibersortx.R  14_compass.R
+R/10_omnideconv.R          MuSiC, Bisque, BayesPrism via omnideconv::deconvolute()
+R/13_cibersortx.R  14_compass.R
 R/21_metrics.R             R^2, RMSE, mRNA -> cell-fraction conversion
 R/22_coverage.R            coverage from cellGeometry SEs
 R/30_figures.R             the bar graph and the SE panel
-slurm/                     submit_all.sh + three sbatch stages
+R/40_slurm.R               --stage submit: writes and chains the sbatch jobs
 docs/METHODS_NOTES.md      the statistics
 ```

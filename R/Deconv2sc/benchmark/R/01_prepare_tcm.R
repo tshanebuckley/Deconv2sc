@@ -28,16 +28,22 @@
 #     finish. Both are applied in atlas_slice(), AFTER the merge, so the cache
 #     stays full-size and you can change either without rebuilding it.
 # ---------------------------------------------------------------------------
-suppressPackageStartupMessages(library(Seurat))
+# Seurat is attached here, inside the function, rather than at the top of the
+# file: the driver sources every file, and a COMPASS-only run should not need
+# Seurat installed. Reading the cached merge needs only SeuratObject.
 
 #' @return a merged Seurat object, also written to cfg$atlas$merged_rds
 prepare_tcm_atlas <- function(cfg, force = FALSE) {
 
   out <- cfg$atlas$merged_rds
   if (!force && file.exists(out)) {
-    say("atlas: reusing cache ", basename(out))
+    say("atlas: reusing cache ", out)
+    suppressPackageStartupMessages(library(SeuratObject))
     return(readRDS(out))
   }
+  # the TCellMap objects carry a v3 Assay registered to the Seurat package,
+  # so full Seurat (not just SeuratObject) is needed to read and merge them
+  suppressPackageStartupMessages(library(Seurat))
 
   say("atlas: reading CD4 <- ", basename(cfg$atlas$cd4_rds))
   cd4 <- readRDS(cfg$atlas$cd4_rds)
@@ -138,11 +144,13 @@ prepare_tcm_atlas <- function(cfg, force = FALSE) {
 
 #' Pull the pieces the deconvolution runners need, for one resolution, after
 #' applying the size controls in atlas$max_cells_per_state and atlas$gene_subset.
-#' @param keep_genes optional character vector to intersect with (the marker
-#'   union, supplied by the driver from the simulation object)
-#' @return list(counts = sparse genes x cells, meta, states, samples)
-atlas_slice <- function(atlas, cfg, resolution, keep_genes = NULL) {
+#' @return list(counts = sparse genes x cells, meta, states, samples, lib_per_state)
+atlas_slice <- function(atlas, cfg, resolution) {
   col  <- cfg$resolutions[[resolution]]$label_col
+  if (!col %in% colnames(atlas@meta.data))
+    stop("atlas: the cached merge (", cfg$atlas$merged_rds, ") has no '", col,
+         "' column -- it was built before resolution '", resolution, "' was added. ",
+         "Rebuild it: rerun --stage prepare with --force (or delete that file).")
   keep <- atlas@meta.data[[paste0(col, "_keep")]]
   if (is.null(keep)) keep <- !is.na(atlas@meta.data[[col]])
 
@@ -175,29 +183,26 @@ atlas_slice <- function(atlas, cfg, resolution, keep_genes = NULL) {
   lib_per_state <- tapply(Matrix::colSums(counts), meta$state, mean)
 
   # -- gene subset ---------------------------------------------------------
+  # "hvg": the n_hvg most variable genes of log-normalised expression
+  # (log1p of counts per 10k), computed over the subsampled cells. Independent
+  # of every method's own marker selection, so no method is handed another's
+  # markers. "none" keeps every gene (memory: see the config note).
   gs <- cfg$atlas$gene_subset %||% list(mode = "none")
-  if (!identical(gs$mode, "none")) {
-    g <- rownames(counts)
-    sel <- character(0)
-    if (identical(gs$mode, "markers")) {
-      if (is.null(keep_genes))
-        say("atlas: gene_subset mode 'markers' but no marker list supplied -- ",
-            "falling back to HVG only")
-      sel <- intersect(keep_genes %||% character(0), g)
-    }
-    pad <- gs$pad_hvg %||% 0
-    if (identical(gs$mode, "hvg") || pad > 0) {
-      n <- if (identical(gs$mode, "hvg")) (gs$n_hvg %||% 2000) else pad
-      v <- row_vars(counts)                          # on raw counts; cheap proxy
-      sel <- union(sel, names(sort(v, decreasing = TRUE))[seq_len(min(n, length(v)))])
-    }
-    sel <- intersect(sel, g)
-    if (length(sel) < 50)
-      stop("atlas: gene_subset left only ", length(sel), " genes -- check ",
-           "that the marker names match the atlas feature names")
-    say(sprintf("atlas[%s]: %d -> %d genes (mode '%s')",
-                resolution, length(g), length(sel), gs$mode))
+  if (identical(gs$mode, "markers"))
+    stop("atlas$gene_subset mode 'markers' was removed (it used the simulation's ",
+         "own markers); use 'hvg' or 'none'")
+  if (identical(gs$mode, "hvg")) {
+    n  <- gs$n_hvg %||% 3000
+    ls <- Matrix::colSums(counts); ls[ls == 0] <- 1
+    ln <- counts %*% Matrix::Diagonal(x = 1e4 / ls)        # stays sparse
+    ln@x <- log1p(ln@x)
+    v  <- row_vars(ln); names(v) <- rownames(counts)
+    sel <- names(sort(v, decreasing = TRUE))[seq_len(min(n, length(v)))]
+    say(sprintf("atlas[%s]: %d -> %d genes (top %d HVG)", resolution, nrow(counts),
+                length(sel), n))
     counts <- counts[sel, , drop = FALSE]
+  } else if (!identical(gs$mode, "none")) {
+    stop("atlas$gene_subset$mode must be 'hvg' or 'none', not '", gs$mode, "'")
   }
 
   list(counts        = counts,

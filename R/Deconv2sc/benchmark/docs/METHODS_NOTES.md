@@ -303,25 +303,31 @@ sentence given CD8 states are the more collinear of the two.
 
 COMPASS and the other four do not consume the same reference.
 
-- **COMPASS**, with `markers_source: "simulation"`, uses the `cellMarkers`
-  objects built per compartment and merged with `mergeMarkers()` — each having
-  done its own expression and noise filtering. With `"seurat"` it rebuilds the
-  same way from the raw atlases.
+- **COMPASS** builds its signature from the raw atlases per lineage with
+  `build_cell_markers()` (its own expression and noise filtering, plus the
+  context filter), merges with `mergeMarkers()`, and refines it with
+  `marker_pipeline()`, which can drop cell types it cannot separate.
 - **The others** consume the Seurat merge from `01_prepare_tcm.R`, which
-  intersects features across CD4 and CD8 first, then subsamples cells and
-  subsets genes, then builds whatever internal signature each method wants.
+  intersects features across CD4 and CD8 first, then subsamples cells and keeps
+  the top highly variable genes, then builds whatever internal signature each
+  method wants.
 
 Different gene sets, different cell sets, different signatures. A
 COMPASS-vs-rest gap is therefore partly a reference effect, not purely a method
-effect — and it runs in COMPASS's favour here, since its signature is the one
-the pseudo-bulk was generated against. **This belongs in the figure legend.**
+effect. **This belongs in the figure legend.**
 
-It is also not fully removable: cellGeometry's marker selection *is* part of
-the method. The honest framings are either "COMPASS with its native reference
-vs four methods with a shared one", or re-run with
-`markers_source: "seurat"`, `max_cells_per_state: null` and
-`gene_subset: {mode: none}` to bound the effect — expensive, and worth it only
-if COMPASS wins and you expect to be asked why.
+It is also not fully removable: cellGeometry's marker selection and
+`marker_pipeline()`'s optimisation *are* part of the method. The honest framing
+is "COMPASS with its native signature vs four methods on a shared reference".
+To bound the reference effect, rerun the others with
+`max_cells_per_state: null` and `gene_subset: {mode: none}` — expensive, and
+worth it only if COMPASS wins and you expect to be asked why.
+
+When `marker_pipeline()` drops a cell type, COMPASS cannot place those cells.
+With `scoring$missing_states: zero` (default) that is scored as an estimate of
+0 for the dropped state, so COMPASS is compared on the same states as every
+other method; `drop` instead scores only the states it reports. Report which
+was used and how many cells the dropped states held (both are in the log).
 
 ---
 

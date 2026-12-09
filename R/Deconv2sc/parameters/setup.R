@@ -4,9 +4,9 @@ library(Seurat)
 library(cellGeometry)
 library(ComplexHeatmap)
 library(circlize)
-source("../../R/utils.R")
-source("../../R/deconv.R")
-source("../../R/markers.R")
+source("../R/utils.R")
+source("../R/deconv.R")
+source("../R/markers.R")
 
 # variables that should NOT change
 proj.dir = "/ix/hpark/bulk2SC"
@@ -20,7 +20,7 @@ atlas.suffix = "_with_depth2.rds"
 tme.dir = paste0(data.dir, "/tme")
 
 # variables to set
-resolution = "depth1_label" # or depth2_label
+resolution = "depth2_label" # depth1_label or depth2_label
 bulk.data = "Gide"
 tme.target = "jerby_arnon"
 context.dir = "skcm"

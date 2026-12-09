@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# 00_utils.R -- configuration, IO and small numeric helpers
+# 00_utils.R -- IO and small numeric helpers (config: 00_config.R)
 # ---------------------------------------------------------------------------
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -7,40 +7,20 @@ suppressPackageStartupMessages({
   library(Matrix)
 })
 
-`%||%` <- function(a, b) if (is.null(a)) b else a
-
-say <- function(...) cat(format(Sys.time(), "[%H:%M:%S] "), ..., "\n", sep = "")
-
-#' Read config.yml and resolve every path relative to the repo root.
-load_config <- function(path = "config.yml", root = dirname(normalizePath(path))) {
-  cfg <- yaml::read_yaml(path)
-  cfg$root <- root
-  abs <- function(p) {
-    if (is.null(p) || length(p) == 0 || is.na(p)) return(NULL)
-    if (fs::is_absolute_path(p)) return(p)
-    file.path(root, p)
-  }
-
-  cfg$atlas$cd4_rds    <- abs(cfg$atlas$cd4_rds)
-  cfg$atlas$cd8_rds    <- abs(cfg$atlas$cd8_rds)
-  cfg$atlas$merged_rds <- abs(cfg$atlas$merged_rds)
-  cfg$simulation$files <- lapply(cfg$simulation$files, abs)
-  cfg$single_cell$seurat$rds <- abs(cfg$single_cell$seurat$rds)
-  cfg$project$out_dir  <- abs(cfg$project$out_dir)
-  cfg$project$cache_dir<- abs(cfg$project$cache_dir)
-  cfg$methods$CIBERSORTx$export_dir  <- abs(cfg$methods$CIBERSORTx$export_dir)
-  cfg$methods$CIBERSORTx$results_dir <- abs(cfg$methods$CIBERSORTx$results_dir)
-
-  dir.create(cfg$project$out_dir,   showWarnings = FALSE, recursive = TRUE)
-  dir.create(cfg$project$cache_dir, showWarnings = FALSE, recursive = TRUE)
-  set.seed(cfg$project$seed %||% 43L)
-  cfg
-}
-
-#' Which methods are switched on.
+#' Which methods are switched on. CIBERSORTx is never "run": its web-app
+#' inputs come from --stage cibersortx and its results from
+#' methods$CIBERSORTx$results_files, so it is not in this list.
 enabled_methods <- function(cfg) {
-  names(cfg$methods)[vapply(cfg$methods, function(m) isTRUE(m$enabled), logical(1))]
+  m <- names(cfg$methods)[vapply(cfg$methods, function(m) isTRUE(m$enabled), logical(1))]
+  setdiff(m, "CIBERSORTx")
 }
+
+#' Per-state mean library size, written by whichever stage reads the atlas
+#' (prepare, or --stage cibersortx) and used by collect to put mRNA fractions
+#' on the cell scale.
+libs_file <- function(cfg, res) file.path(cfg$project$cache_dir, sprintf("lib_per_state_%s.rds", res))
+save_libs <- function(cfg, res, libs) if (!is.null(libs)) saveRDS(libs, libs_file(cfg, res))
+read_libs <- function(cfg, res) if (file.exists(libs_file(cfg, res))) readRDS(libs_file(cfg, res))
 
 # -- matrix IO --------------------------------------------------------------
 

@@ -2,24 +2,38 @@
 # ---------------------------------------------------------------------------
 # run_benchmark.R -- staged driver
 #
-# Three stages, so Slurm can run the methods in parallel without any of them
-# repeating the expensive shared setup:
+#   --stage prepare   merge the two simulation files (bulk + truth) and, if any
+#                     enabled method needs it, the two Seurat atlases; cache.
+#   --stage method    run the selected methods; each writes
+#                     <out_dir>/fits/<method>__<res>.rds and is skipped next
+#                     time if that file exists (unless --force).
+#   --stage collect   score every fit on disk; write tables and figures.
+#   --stage all       prepare -> methods -> collect, in this process (default).
+#   --stage cibersortx  write the CIBERSORTx web-app input files, on their own
+#                     (independent of the other stages); add --slurm to run it
+#                     as a Slurm job instead. Results are imported by collect
+#                     from methods$CIBERSORTx$results_files.
+#   --stage submit    the same three stages as Slurm jobs: writes one sbatch
+#                     script per job under <out_dir>/slurm/ with every path
+#                     written out in full, and submits them chained with
+#                     --dependency. --dry-run writes the scripts only.
 #
-#   --stage prepare   merge the two simulation files (bulk + truth) and the two
-#                     Seurat atlases; write caches. Run once.
-#   --stage method    run ONE method and write results/fits/<method>__<res>.rds.
-#                     Skips immediately if that file exists, unless --force.
-#   --stage collect   read every fit on disk, score, write tables and figures.
-#   --stage all       prepare -> every enabled method -> collect  (the default;
-#                     what you want interactively, not on the cluster)
+# Options
+#   --config FILE        default: config.yml beside this script. Relative
+#                        paths INSIDE the config are relative to the config
+#                        file's own directory, wherever you run this from.
+#   --methods A,B        narrow the methods enabled in the config
+#   --resolutions r1,r2  narrow the resolutions
+#   --force              ignore cached fits / caches
+#   --list-methods       print the enabled methods and exit
+#
+# Nothing here reads environment variables: everything comes from the config
+# file and these arguments.
 #
 # Examples
-#   Rscript run_benchmark.R --stage prepare
-#   Rscript run_benchmark.R --stage method --methods BayesPrism
-#   Rscript run_benchmark.R --stage collect
-#   Rscript run_benchmark.R --methods MuSiC,COMPASS --force
-#   Rscript run_benchmark.R --list-methods          # print enabled methods, exit
-#   Rscript run_benchmark.R --export-cibersortx
+#   Rscript /ix/.../benchmark/run_benchmark.R --config /ix/.../my_config.yml
+#   Rscript run_benchmark.R --stage method --methods MuSiC
+#   Rscript run_benchmark.R --stage submit --dry-run
 #
 # Outputs (project$out_dir):
 #   fits/<method>__<resolution>.rds   one per method, the caching unit
@@ -28,8 +42,8 @@
 #   proportions_long.csv              estimate vs truth, tidy
 #   compass_se.csv                    cellGeometry SEs per state
 #   coverage_overall.csv  coverage_by_state.csv  coverage_cells.csv
-#   fig_metrics_bars.png              <- the bar graph
-#   fig_compass_se.png  fig_scatter.png
+#   fig_metrics_bars.png  fig_metrics_bars_by_lineage.png
+#   fig_metrics_by_state.png  fig_compass_se.png  fig_scatter.png
 # ---------------------------------------------------------------------------
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -41,122 +55,160 @@ getarg <- function(flag, default = NULL) {
 }
 csv <- function(x) if (is.null(x) || isTRUE(x)) NULL else strsplit(x, ",")[[1]]
 
-here <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) getwd())
+# Where this script lives -- from Rscript's own --file= argument, so it does
+# not matter which directory the job starts in.
+.script_path <- function() {
+  a <- commandArgs(trailingOnly = FALSE)
+  f <- sub("^--file=", "", a[startsWith(a, "--file=")])
+  if (length(f)) return(normalizePath(f[1], winslash = "/"))
+  of <- tryCatch(sys.frames()[[1]]$ofile, error = function(e) NULL)   # source()
+  if (!is.null(of)) return(normalizePath(of, winslash = "/"))
+  stop("cannot locate run_benchmark.R -- run it as: Rscript /path/to/run_benchmark.R")
+}
+SCRIPT <- .script_path()
+here   <- dirname(SCRIPT)
 for (f in sort(list.files(file.path(here, "R"), pattern = "\\.R$", full.names = TRUE))) source(f)
 
-cfg   <- load_config(getarg("--config", file.path(here, "config.yml")))
+cfg   <- load_config(getarg("--config", file.path(here, "config.yml")), code_dir = here)
 stage <- getarg("--stage", "all")
 force <- isTRUE(getarg("--force"))
-say("config: ", cfg$project$name, " | stage: ", stage)
+STAGES <- c("prepare", "method", "collect", "all", "submit", "cibersortx")
+if (!stage %in% STAGES) stop("--stage must be one of: ", paste(STAGES, collapse = ", "))
 
 methods     <- enabled_methods(cfg)
-# let submit_all.sh ask R which methods are on, rather than grepping config.yml
 if (isTRUE(getarg("--list-methods"))) { cat(paste(methods, collapse = "\n"), "\n", sep = ""); quit(save = "no") }
 resolutions <- names(cfg$resolutions)
 if (!is.null(csv(getarg("--methods"))))     methods     <- intersect(methods, csv(getarg("--methods")))
 if (!is.null(csv(getarg("--resolutions")))) resolutions <- intersect(resolutions, csv(getarg("--resolutions")))
+if (!length(methods) && !stage %in% c("collect", "cibersortx"))
+  stop("no methods selected -- enable some under methods: in ", cfg$config_file)
+
+say("config: ", cfg$config_file)
+say("stage: ", stage, " | methods: ", paste(methods, collapse = ", "),
+    " | resolutions: ", paste(resolutions, collapse = ", "))
 
 FITDIR <- file.path(cfg$project$out_dir, "fits")
 dir.create(FITDIR, showWarnings = FALSE, recursive = TRUE)
 fitfile <- function(m, r) file.path(FITDIR, sprintf("%s__%s.rds", m, r))
 
 RUNNERS <- list(MuSiC = run_music, Bisque = run_bisque, BayesPrism = run_bayesprism,
-                CIBERSORTx = run_cibersortx, COMPASS = run_compass)
+                COMPASS = run_compass)
+# CIBERSORTx is not a run method: --stage cibersortx writes its web-app inputs
+# and collect imports the results named in methods$CIBERSORTx$results_files.
+
+# The merged Seurat atlas is the reference for the omnideconv methods. COMPASS
+# reads the raw CD4/CD8 atlases itself (build_cell_markers), not the merge.
+needs_atlas <- any(methods %in% names(OMNIDECONV_METHODS))
+
+if (stage %in% c("prepare", "all", "submit")) check_inputs(cfg, methods, needs_atlas, resolutions, force = force)
 
 # ===========================================================================
-# shared inputs
-# ===========================================================================
-sim <- NULL; bulk_counts <- NULL; truth <- NULL
-.load_shared <- function() {
-  sim         <<- load_simulation(cfg, force = force)
-  bulk_counts <<- merge_sim_bulk(sim, how = cfg$simulation$merge %||% "sum")
-  truth       <<- if (identical(cfg$single_cell$mode, "simulation")) {
-                    merge_sim_truth(sim)
-                  } else {
-                    single_cell_truth(cfg, resolutions[1])
-                  }
-  invisible(NULL)
+if (stage == "cibersortx") {
+  if (isTRUE(getarg("--slurm"))) {
+    submit_cibersortx_export(cfg, script = SCRIPT, resolutions = resolutions,
+                             force = force, dry_run = isTRUE(getarg("--dry-run")))
+    quit(save = "no")
+  }
+  check_inputs(cfg, character(0), needs_atlas = TRUE, resolutions, force = force)
+  say("================  stage: cibersortx (web-app inputs)  ================")
+  atlas <- prepare_tcm_atlas(cfg, force = force)
+  cx <- cfg$methods$CIBERSORTx
+  cfgx <- cfg            # own cell cap and gene space: see R/13_cibersortx.R
+  if (!is.null(cx$max_cells_per_state)) cfgx$atlas$max_cells_per_state <- cx$max_cells_per_state
+  if (!identical(cx$use_full_genes, FALSE)) cfgx$atlas$gene_subset <- list(mode = "none")
+  for (res in resolutions) {
+    bulk <- merge_sim_bulk(load_simulation(cfg, res), how = sim_for(cfg, res)$merge %||% "sum")
+    slx  <- atlas_slice(atlas, cfgx, res)
+    save_libs(cfg, res, slx$lib_per_state)   # mRNA -> cell conversion at collect
+    export_cibersortx_inputs(bulk, slx, cfgx, res, force = force)
+  }
+  say("cibersortx done"); quit(save = "no")
 }
 
-# Marker union, used to subset the atlas genes (atlas$gene_subset mode="markers")
-.marker_union <- function(sim) {
-  g <- unique(unlist(lapply(sim, function(x)
-    c(unlist(x$mk$geneset), rownames(x$mk$genemeans_filtered)))))
-  say("markers: ", length(g), " genes across compartments")
-  g
+# ===========================================================================
+if (stage == "submit") {
+  submit_slurm(cfg, script = SCRIPT, methods = methods, resolutions = resolutions,
+               force = force, dry_run = isTRUE(getarg("--dry-run")))
+  quit(save = "no")
+}
+
+# ===========================================================================
+# per-resolution inputs
+#
+# Every resolution has its own pseudo-bulk, truth and (for COMPASS) markers,
+# taken from sim_for(cfg, res): the shared `simulation:` block with that
+# resolution's own `simulation:` overrides applied. They are cached as
+# <cache_dir>/bulk_truth_<res>.rds by prepare and read back by the other stages.
+# ===========================================================================
+bt_file <- function(res) file.path(cfg$project$cache_dir, sprintf("bulk_truth_%s.rds", res))
+
+read_bt <- function(res) {
+  f <- bt_file(res)
+  if (!file.exists(f)) stop("no cached inputs for resolution '", res,
+                            "' -- run --stage prepare first (", f, ")")
+  readRDS(f)
 }
 
 # ===========================================================================
 if (stage %in% c("prepare", "all")) {
   say("================  stage: prepare  ================")
-  .load_shared()
-  # COMPASS with markers_source='simulation' needs no Seurat atlas at all
-  needs_atlas <- any(methods %in% c("MuSiC", "Bisque", "BayesPrism", "CIBERSORTx")) ||
-                 identical(cfg$methods$COMPASS$markers_source, "seurat")
-  libs <- NULL
-  if (needs_atlas) {
-    atlas <- prepare_tcm_atlas(cfg, force = force)
-    libs  <- atlas_slice(atlas, cfg, resolutions[1],
-                         keep_genes = .marker_union(sim))$lib_per_state
-  } else say("prepare: no method needs the Seurat atlas -- skipping the merge")
-
-  saveRDS(list(bulk = bulk_counts, truth = truth, lib_per_state = libs),
-          file.path(cfg$project$cache_dir, "bulk_truth.rds"))
-  say("prepare: cached bulk + truth", if (is.null(libs)) "" else " + per-state library sizes")
+  atlas <- if (needs_atlas) prepare_tcm_atlas(cfg, force = force) else NULL
+  if (is.null(atlas)) say("prepare: no method needs the Seurat atlas -- skipping the merge")
+  for (res in resolutions) {
+    say("----  resolution: ", res)
+    sim   <- load_simulation(cfg, res, force = force)
+    bulk  <- merge_sim_bulk(sim, how = sim_for(cfg, res)$merge %||% "sum")
+    truth <- if (identical(cfg$single_cell$mode, "simulation")) merge_sim_truth(sim)
+             else single_cell_truth(cfg, res)
+    libs <- NULL
+    if (!is.null(atlas)) {
+      sl   <- atlas_slice(atlas, cfg, res)
+      libs <- sl$lib_per_state
+      save_libs(cfg, res, libs)
+      miss <- setdiff(rownames(truth), names(libs))
+      if (length(miss))
+        say(sprintf("prepare[%s]: WARNING %d truth state(s) absent from the atlas labels: %s",
+                    res, length(miss), paste(head(miss, 8), collapse = ", ")))
+    }
+    saveRDS(list(bulk = bulk, truth = truth, lib_per_state = libs), bt_file(res))
+    say(sprintf("prepare[%s]: cached bulk %d x %d, truth %d states%s", res,
+                nrow(bulk), ncol(bulk), nrow(truth),
+                if (is.null(libs)) "" else ", per-state library sizes"))
+  }
   if (stage == "prepare") { say("prepare done"); quit(save = "no") }
 }
 
 # ===========================================================================
 if (stage %in% c("method", "all")) {
-  if (is.null(bulk_counts)) {
-    bt <- file.path(cfg$project$cache_dir, "bulk_truth.rds")
-    if (!file.exists(bt)) stop("run --stage prepare first (no ", bt, ")")
-    x <- readRDS(bt); bulk_counts <- x$bulk; truth <- x$truth
-    say("method: loaded cached bulk ", nrow(bulk_counts), " x ", ncol(bulk_counts))
-  }
-
-  needs_atlas <- any(methods %in% c("MuSiC", "Bisque", "BayesPrism", "CIBERSORTx")) ||
-                 identical(cfg$methods$COMPASS$markers_source, "seurat")
-  atlas <- if (needs_atlas) prepare_tcm_atlas(cfg, force = FALSE) else NULL
-  if (identical(cfg$methods$COMPASS$markers_source, "simulation") && is.null(sim))
-    sim <- load_simulation(cfg)
+  run_methods <- methods
+  # the merged atlas is several GB: read it only if a method still to be
+  # fitted actually uses it
+  uses_atlas <- function(m) m %in% names(OMNIDECONV_METHODS)
+  atlas <- NULL
 
   for (res in resolutions) {
     say("================  resolution: ", res, "  ================")
-    sl <- if (!is.null(atlas))
-      atlas_slice(atlas, cfg, res, keep_genes = .marker_union(sim %||% load_simulation(cfg)))
-      else list(counts = NULL, meta = NULL, states = rownames(truth), samples = NULL)
+    todo <- Filter(function(m) force || !file.exists(fitfile(m, res)), run_methods)
+    for (m in setdiff(run_methods, todo))
+      say("skip ", m, "[", res, "] -- ", basename(fitfile(m, res)), " exists (--force to redo)")
+    if (!length(todo)) next
 
-    if ((isTRUE(getarg("--export-cibersortx")) || "CIBERSORTx" %in% methods) &&
-        !is.null(sl$counts)) {
-      # CIBERSORTx gets its own slice: a smaller cell cap, because the reference
-      # is one column per cell and the web app has upload limits, and the full
-      # shared gene space, because selecting its own signature genes is part of
-      # the method. See the header of R/13_cibersortx.R.
-      cx   <- cfg$methods$CIBERSORTx
-      cfgx <- cfg
-      if (!is.null(cx$max_cells_per_state))
-        cfgx$atlas$max_cells_per_state <- cx$max_cells_per_state
-      if (!identical(cx$use_full_genes, FALSE))
-        cfgx$atlas$gene_subset <- list(mode = "none")
-      slx <- if (identical(cfgx$atlas, cfg$atlas)) sl else
-               atlas_slice(atlas, cfgx, res, keep_genes = NULL)
-      export_cibersortx_inputs(bulk_counts, slx, cfgx, res)
-      rm(slx); gc(verbose = FALSE)
+    bulk <- read_bt(res)$bulk
+    sl <- list(counts = NULL, meta = NULL, states = NULL, samples = NULL)
+    if (any(vapply(todo, uses_atlas, logical(1)))) {
+      if (is.null(atlas)) atlas <- prepare_tcm_atlas(cfg, force = FALSE)
+      sl <- atlas_slice(atlas, cfg, res)
     }
-    if (isTRUE(getarg("--export-cibersortx"))) next
 
-    for (m in methods) {
-      ff <- fitfile(m, res)
-      if (file.exists(ff) && !force) { say("skip ", m, "[", res, "] -- ", basename(ff), " exists (--force to redo)"); next }
+    for (m in todo) {
       say("---- ", m, " / ", res)
       fit <- tryCatch(
-        if (m == "COMPASS") RUNNERS[[m]](bulk_counts, sl, cfg, res, sim = sim)
-        else                RUNNERS[[m]](bulk_counts, sl, cfg, res),
+        RUNNERS[[m]](bulk, sl, cfg, res),
         error = function(e) { say("!! ", m, " failed: ", conditionMessage(e)); NULL })
       if (is.null(fit)) next
-      saveRDS(fit, ff)
-      say(sprintf("%s[%s] done in %.1f min -> %s", m, res, fit$runtime / 60, basename(ff)))
+      saveRDS(fit, fitfile(m, res))
+      say(sprintf("%s[%s] done in %.1f min -> %s", m, res, fit$runtime / 60,
+                  basename(fitfile(m, res))))
     }
   }
   if (stage == "method") { say("method stage done"); quit(save = "no") }
@@ -165,31 +217,42 @@ if (stage %in% c("method", "all")) {
 # ===========================================================================
 if (stage %in% c("collect", "all")) {
   say("================  stage: collect  ================")
-  if (is.null(truth)) {
-    bt <- file.path(cfg$project$cache_dir, "bulk_truth.rds")
-    if (!file.exists(bt)) stop("run --stage prepare first")
-    truth <- readRDS(bt)$truth
+  bts <- lapply(setNames(nm = resolutions), function(r) if (file.exists(bt_file(r))) readRDS(bt_file(r)))
+  # CIBERSORTx: the results files named in config become ordinary fit files
+  for (res in resolutions) {
+    rf <- cfg$methods$CIBERSORTx$results_files[[res]]
+    if (!is.null(rf))
+      import_cibersortx(rf, res, fitfile("CIBERSORTx", res),
+                        states = rownames(bts[[res]]$truth), force = force)
   }
+
   fits <- list.files(FITDIR, pattern = "\\.rds$", full.names = TRUE)
-  if (!length(fits)) stop("no fits in ", FITDIR, " -- run --stage method first")
+  fits <- fits[sub("^.*__(.*)\\.rds$", "\\1", basename(fits)) %in% resolutions]
+  if (!length(fits)) stop("no fits in ", FITDIR, " for resolution(s) ",
+                          paste(resolutions, collapse = ", "), " -- run --stage method first")
   say("collect: ", length(fits), " fit(s)")
 
   sc_scale <- cfg$scoring$scale %||% 100
   pooled <- list(); persamp <- list(); perstate <- list(); longp <- list()
   setbl  <- list(); cov_all <- list(); cov_state <- list(); cov_cells <- list()
 
-  # per-state mean library size, needed to put mRNA fractions on the cell scale
-  libs <- readRDS(file.path(cfg$project$cache_dir, "bulk_truth.rds"))$lib_per_state
-
-  .to_cell <- function(p, m) {
+  # per-state mean library size puts mRNA fractions on the cell scale
+  .to_cell <- function(p, m, libs) {
     kind <- cfg$methods[[m]]$abundance_kind %||% "cell"
-    if (identical(kind, "mrna") && isTRUE(cfg$scoring$convert_mrna_to_cell))
-      mrna_to_cell_fraction(p, libs) else p
+    if (identical(kind, "mrna") && isTRUE(cfg$scoring$convert_mrna_to_cell)) {
+      if (is.null(libs)) { say("  ", m, ": no per-state library sizes cached -- scoring unconverted"); return(p) }
+      mrna_to_cell_fraction(p, libs)
+    } else p
   }
 
   for (f in fits) {
     fit <- readRDS(f); m <- fit$method; res <- fit$resolution
-    fit$props <- .to_cell(fit$props, m)
+    if (is.null(bts[[res]])) { say("  skip ", basename(f), " -- no cached truth for '", res, "'"); next }
+    truth <- bts[[res]]$truth; libs <- bts[[res]]$lib_per_state %||% read_libs(cfg, res)
+    fit$props <- .to_cell(fit$props, m, libs)
+    rc <- reconcile_states(fit$props, truth, cfg$scoring$missing_states %||% "zero",
+                           label = sprintf("%s[%s]", m, res))
+    fit$props <- rc$est; truth <- rc$truth
     s <- score_proportions(fit$props, truth, scale = sc_scale)
     tag <- function(d) dplyr::mutate(d, method = m, resolution = res)
     # CI on the score, only for methods that report an SE (COMPASS)
@@ -200,7 +263,7 @@ if (stage %in% c("collect", "all")) {
                         scale = sc_scale, seed = cfg$project$seed %||% 43L)
     else NULL
     # pooled over all states ("All") plus a row per lineage
-    pl <- score_by_lineage(fit$props, truth, compartments = names(cfg$simulation$files),
+    pl <- score_by_lineage(fit$props, truth, compartments = names(sim_for(cfg, res)$files),
                            scale = sc_scale)
     if (!is.null(mci))
       pl <- dplyr::bind_rows(
@@ -216,7 +279,7 @@ if (stage %in% c("collect", "all")) {
 
     # extras from the methods that also ran NNLS
     if (!is.null(fit$extra)) for (nm in names(fit$extra)) {
-      fit$extra[[nm]] <- .to_cell(fit$extra[[nm]], m)
+      fit$extra[[nm]] <- .to_cell(fit$extra[[nm]], m, libs)
       s2 <- score_proportions(fit$extra[[nm]], truth, scale = sc_scale)
       pooled[[length(pooled)+1]]   <- dplyr::mutate(s2$pooled, method = nm, resolution = res)
       longp[[length(longp)+1]]     <- dplyr::mutate(

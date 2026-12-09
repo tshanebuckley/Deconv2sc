@@ -773,6 +773,47 @@ drop_low_expr <- function(mk, markers, type = c("subclass", "group"),
        summary = summ, cutoff = attr(summ, "cutoff"))
 }
 
+single_marker_heatmap = function(
+    mk,
+    type = c("subclass", "group"),
+    pool = c("geneset", "expressed"),
+    min_expr = mk$opt$expfilter,
+    threshold = "otsu",
+    low_expr = NULL,
+    out_dir = NULL,
+    title = NULL,
+    file.name = "signature_heatmap.pdf",
+    prefix = "markers",
+    format = c("pdf", "png"),
+    width = NULL, height = NULL,
+    ...
+) {
+  type   <- match.arg(type)
+  pool   <- match.arg(pool)
+  format <- match.arg(format)
+  fname  <- function(step) paste0(prefix, "_", step, ".", format)
+  
+  trimmed   <- trim_coexp(mk, type, pool, min_expr, threshold)
+  candidates  <- attr(trimmed, "candidates")
+  if (is.null(low_expr)) {
+    low_expr <- attr(signature_summary(mk, trimmed, type), "cutoff")
+  }
+  
+  hm <- marker_heatmap(
+    mk, 
+    candidates, 
+    type, 
+    low_expr = low_expr,
+    title = title,
+    out_dir = out_dir,
+    filename = fname(file.name)
+  )
+  
+  return(
+    hm
+  )
+  
+}
 
 # ---- pipeline --------------------------------------------------------------------
 

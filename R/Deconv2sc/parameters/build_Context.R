@@ -27,9 +27,16 @@ tcm.context.out = marker_pipeline(
   )
 )
 
+# single_marker_heatmap(
+#   tcm.context,
+#   out_dir = markers.dir,
+#   filename = fname("context_heatmap")
+# )
+
 # save the markers
 saveRDS(
   tcm.context.out$mk_deconv,
+  # tcm.context,
   paste0(markers.dir, "/context.rds")
 )
 
