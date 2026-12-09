@@ -1,0 +1,5 @@
+name: "sim"
+atlas: {}
+bulk:
+  source: "simulation"
+  files: {CD4: "../../data/sim_CD4.rds", CD8: "../../data/sim_CD8.rds"}

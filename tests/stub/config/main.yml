@@ -10,6 +10,7 @@ contexts:
   skcm:  {file: "contexts/skcm.yml", enabled: true}
   luad:  {file: "contexts/luad.yml", enabled: true}
   pbmc:  {file: "contexts/pbmc.yml", enabled: true}
+  sim:   {file: "contexts/sim.yml",  enabled: true}
 methods:
   COMPASS: {enabled: true, config: "methods/compass.yml"}
 steps:

@@ -8,7 +8,10 @@
  *   -entry ATLAS         per-lineage atlases -> one merged reference (standalone)
  *   (default)            the benchmark over contexts x resolutions x methods
  *
- * BULK. A context without `bulk:` is deconvolved on a pseudo-bulk simulated
+ * BULK. A context with `bulk: {source: simulation}` brings its own pseudo-bulk
+ * and truth (a simulation record, e.g. sigNATURE): no query, no label
+ * transfer; COMPASS runs once, raw signature, pseudo-bulk settings.
+ * A context without `bulk:` is deconvolved on a pseudo-bulk simulated
  * from its labelled query cells (cellGeometry::simulate_bulk): one COMPASS run,
  * raw signature, pseudo-bulk settings. A context with `bulk:` uses that real
  * bulk with the real-bulk settings and runs COMPASS twice: raw signature
@@ -176,6 +179,41 @@ EOF
     """
 }
 
+process SIMULATION {
+    tag "${ctx}/${res}"
+    publishDir "${params.outdir}/${ctx}/${res}", mode: params.publish_mode,
+               pattern: '{bulk_summary.tsv,truth_spread.tsv,states.txt,*.truth.rds}'
+
+    input:
+    tuple val(ctx), val(res), val(cmps), path(files, stageAs: 'sim??/*'), val(pjson)
+    val code_hash
+
+    output:
+    tuple val(ctx), val(res), path('bulk.rds'),                  emit: bulk
+    tuple val(ctx), val(res), path("${res}.truth.rds"),          emit: truth
+    tuple val(ctx), val(res), path('states.txt'),                emit: states
+    tuple val(ctx), val(res), path("${res}.lib_per_state.rds"),  emit: lib
+    path 'bulk_summary.tsv',                                     emit: summary
+    path 'truth_spread.tsv',                                     emit: spread
+
+    script:
+    def fl = [cmps, files instanceof List ? files : [files]].transpose()
+        .collect { cf -> "${cf[0]}=${cf[1]}" }.join(' ')
+    """
+    cat > params.json <<'EOF'
+${pjson}
+EOF
+    ${RS('simulation')} --params params.json --files ${fl}
+    mv truth.rds ${res}.truth.rds
+    mv lib_per_state.rds ${res}.lib_per_state.rds
+    """
+    stub:
+    """
+    touch bulk.rds ${res}.truth.rds ${res}.lib_per_state.rds bulk_summary.tsv truth_spread.tsv
+    printf 'CD4_c0_Tcm\nCD8_c1_Tex\n' > states.txt
+    """
+}
+
 process COMPASS_MARKERS {
     tag "${ctx}/${res}"
     publishDir "${params.outdir}/${ctx}/${res}/compass_markers", mode: params.publish_mode
@@ -302,6 +340,9 @@ workflow {
     def lt    = params.label_transfer
     def ctxs  = params.contexts
     def ress  = params.resolutions
+    // contexts whose bulk + truth come from a simulation record skip the
+    // query, the reference and the label transfer
+    def obs   = ctxs.findAll { c -> c.bulk_kind != 'simulation' }
 
     // ---- per (context, resolution) parameter sets --------------------------
     def no_file = file("${projectDir}/assets/NO_FILE")
@@ -309,10 +350,22 @@ workflow {
     def compass = params.methods.find { mm -> mm.name == 'COMPASS' }
     def ref_params = []
     def mk_params  = []
+    def sim_params = []
     ctxs.each { c -> ress.each { r ->
-        ref_params << [c.name, r.name, J([context: c.name, resolution: r.name, res_col: r.res_col,
-                        assay: params.atlas.label_transfer.assay, atlas_filter: c.label_atlas_filter,
-                        reference: lt.reference, gate: lt.gate, seed: lt.reference.seed])]
+        if (c.bulk_kind == 'simulation') {
+            def sp = c.simulation
+            def byres = sp.by_resolution ?: [:]
+            def files = (byres[r.name] ?: [:]).files ?: sp.files
+            def cmps  = files.keySet().toList()
+            sim_params << [c.name, r.name, cmps, cmps.collect { k -> file(files[k], checkIfExists: true) },
+                           J([context: c.name, resolution: r.name,
+                              simulation: [bulk_slot: sp.bulk_slot, truth_slot: sp.truth_slot,
+                                           merge: sp.merge]])]
+        } else {
+            ref_params << [c.name, r.name, J([context: c.name, resolution: r.name, res_col: r.res_col,
+                            assay: params.atlas.label_transfer.assay, atlas_filter: c.label_atlas_filter,
+                            reference: lt.reference, gate: lt.gate, seed: lt.reference.seed])]
+        }
         if (compass) {
             def amp = c.bulk_kind == 'bulk'
             mk_params << [c.name, r.name, amp, J([context: c.name, resolution: r.name, res_col: r.res_col,
@@ -326,7 +379,9 @@ workflow {
 
     CONTEXT_REFERENCE(channel.fromList(ref_params), lt_atlas, code('context_reference'))
 
-    QUERY(channel.fromList(ctxs.collect { c ->
+    SIMULATION(channel.fromList(sim_params), code('simulation'))
+
+    QUERY(channel.fromList(obs.collect { c ->
               [c.name, c.query_file ? file(c.query_file, checkIfExists: true) : no_file,
                J([context: c.name, query: c.query, cache_dir: params.curated_atlas_cache])] }),
           code('query'))
@@ -340,10 +395,13 @@ workflow {
     LABEL_TRANSFER(lt_in, code('label_transfer'))
 
     // ---- bulk: pseudo-bulk from the query cells, or the context's real bulk --
-    def bulk_file = ctxs.collectEntries { c -> [c.name, c.bulk_file ? file(c.bulk_file, checkIfExists: true) : no_file] }
+    def bulk_file = obs.collectEntries { c -> [c.name, c.bulk_file ? file(c.bulk_file, checkIfExists: true) : no_file] }
     def bulk_cfg  = ctxs.collectEntries { c -> [c.name, c.bulk] }
     def pb_cfg    = ctxs.collectEntries { c -> [c.name, c.pseudobulk] }
+    // the state list each context's signature is built on: the label
+    // reference's kept states, or the simulation's truth states
     def states = CONTEXT_REFERENCE.out.ref.map { c, r, _ref, st -> [[c, r], st] }
+        .mix(SIMULATION.out.states.map { c, r, st -> [[c, r], st] })
     // cross(): the SOURCE channel must have unique keys (one query per
     // context); the argument side may repeat them (one label set per resolution)
     def bulk_in = QUERY.out.query
@@ -356,7 +414,7 @@ workflow {
     BULK(bulk_in, genes, code('bulk'))
 
     // ---- deconvolution ------------------------------------------------------
-    def bulk_keyed = BULK.out.bulk.map { c, r, b -> [[c, r], b] }
+    def bulk_keyed = BULK.out.bulk.mix(SIMULATION.out.bulk).map { c, r, b -> [[c, r], b] }
     def dec_in = channel.empty()
     if (compass) {
         // the signature covers exactly the states the reference kept, so the
@@ -386,8 +444,8 @@ workflow {
     def kinds = params.methods.collectEntries { mm -> [mm.name, mm.abundance_kind] }
     if (compass) kinds['COMPASS_sm'] = compass.abundance_kind
     def fits   = DECONVOLVE.out.map { c, _r, _m, f -> [c, f] }.groupTuple()
-    def truths = BULK.out.truth.map { c, _r, t -> [c, t] }.groupTuple()
-    def libs   = CONTEXT_REFERENCE.out.lib.map { c, _r, l -> [c, l] }.groupTuple()
+    def truths = BULK.out.truth.mix(SIMULATION.out.truth).map { c, _r, t -> [c, t] }.groupTuple()
+    def libs   = CONTEXT_REFERENCE.out.lib.mix(SIMULATION.out.lib).map { c, _r, l -> [c, l] }.groupTuple()
     def col_in = fits.join(truths).join(libs).map { c, f, t, l ->
         [c, f, t, l, J([context: c, scoring: params.scoring, abundance_kind: kinds,
                         compartments: params.atlas.deconvolution.lineages])] }
@@ -396,7 +454,7 @@ workflow {
     // ---- run-level tables ---------------------------------------------------
     def tables = COLLECT.out.metrics
         .mix(LABEL_TRANSFER.out.summary, BULK.out.summary, BULK.out.spread,
-             CONTEXT_REFERENCE.out.summary)
+             CONTEXT_REFERENCE.out.summary, SIMULATION.out.summary, SIMULATION.out.spread)
         .collect()
     SUMMARISE_RUN(tables, code('summarise_run'))
 }

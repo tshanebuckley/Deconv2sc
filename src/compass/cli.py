@@ -84,6 +84,11 @@ def validate(main: Path = typer.Argument(..., exists=True, help="the project's m
     typer.echo(f"  Deconv2sc sources     {run.deconv2sc_src}")
     typer.echo(f"  contexts" + (f"   (disabled: {', '.join(run.disabled_contexts)})" if run.disabled_contexts else ""))
     for c in run.contexts:
+        if c["bulk_kind"] == "simulation":
+            what = (f"simulation ({', '.join(c['simulation']['files'])}) -> COMPASS, pseudo-bulk "
+                    f"settings, no amplification")
+            typer.echo(f"    {c['name']:<14} no query (bulk + truth from the record);  {what}")
+            continue
         if c["bulk_kind"] == "bulk":
             what = f"real bulk {Path(c['bulk_file']).name} -> COMPASS + COMPASS_sm, bulk settings"
         else:
@@ -97,10 +102,13 @@ def validate(main: Path = typer.Argument(..., exists=True, help="the project's m
     if ex.setup:
         typer.echo(f"  task setup            {' ; '.join(ex.setup)}")
     typer.echo(f"  work dir              {ex.work_dir}")
-    n = len(run.contexts) * len(run.resolutions)
-    n_dec = sum((2 if c["bulk_kind"] == "bulk" else 1) for c in run.contexts) * len(run.resolutions)
-    typer.echo(f"  tasks                 {len(run.contexts)} query, {n} reference, {n} label transfer, "
-               f"{n} bulk, {n_dec} COMPASS fit(s), {len(run.contexts)} collect")
+    nres = len(run.resolutions)
+    n_obs = sum(c["bulk_kind"] != "simulation" for c in run.contexts)
+    n_sim = len(run.contexts) - n_obs
+    n_dec = sum((2 if c["bulk_kind"] == "bulk" else 1) for c in run.contexts) * nres
+    typer.echo(f"  tasks                 {n_obs} query, {n_obs * nres} reference, {n_obs * nres} label "
+               f"transfer, {n_obs * nres} bulk, {n_sim * nres} simulation, "
+               f"{len(run.contexts) * nres} signature, {n_dec} COMPASS fit(s), {len(run.contexts)} collect")
 
 
 @app.command("merge-atlas")

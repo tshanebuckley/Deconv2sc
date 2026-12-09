@@ -1,0 +1,34 @@
+# ===========================================================================
+#  contexts/ding_pbmc.yml -- healthy PBMC with a REAL paired bulk
+#
+#  Ding et al. 2020 (GEO GSE132044): the same PBMC aliquots were profiled by
+#  10x scRNA-seq and by bulk RNA-seq (PBMC1, PBMC2). Fetch and build the
+#  inputs once:
+#    Rscript R/Deconv2sc/benchmark/compass/scripts/fetch_ding_pbmc.R
+#  The 10x cells are labelled against TCellMap's healthy blood (truth); the
+#  real bulk is deconvolved with the real-bulk settings, twice: raw signature
+#  ("COMPASS") and marker_pipeline signature ("COMPASS_sm").
+#
+#  Caveats: two bulk samples only (no per-state R^2 across samples), and GEO
+#  has this bulk as TPM, not counts (the bulk step warns).
+# ===========================================================================
+name: "ding_pbmc"
+
+atlas:
+  TissueType: ["Blood"]           # <-- CHECK against ../atlas_build/tcm/metadata_summary.tsv
+  # CancerType: ["Healthy"]       # <-- CHECK how healthy donors are coded
+
+query:
+  source: "file"
+  file: "../data/ding_pbmc/ding_pbmc_10x.rds"
+  include: {}
+  exclude: {}
+  sample_col: "experiment"        # PBMC1 / PBMC2 -- the bulk's column names
+
+bulk:
+  counts: "../data/ding_pbmc/ding_pbmc_bulk_tpm.tsv"
+  strip_prefix: "^ENSG[0-9.]+_"   # GEO ids are ENSG..._SYMBOL
+  sample_map: null                # bulk columns already equal the sample ids
+
+pseudobulk:
+  min_cells_per_sample: 200

@@ -20,6 +20,33 @@ code.
 | `methods/compass.yml` | `markers` / `marker_pipeline` overrides; the pseudo-bulk vs bulk settings |
 | `execution.yml` | `r.lib` (or a container), Slurm account/partition, resources |
 
+## Contexts
+
+| context | bulk + truth | COMPASS |
+|---|---|---|
+| `skcm` | CuratedAtlasQueryR melanoma cells labelled by ProjecTILs; cellGeometry pseudo-bulk | raw signature, pseudo-bulk settings |
+| `signature_sim` | the collaborator's sigNATURE simulation record (no label transfer) | raw signature, pseudo-bulk settings |
+| `ding_pbmc` | Ding et al. 2020 PBMC: 10x cells labelled by ProjecTILs; the REAL bulk of the same aliquots | raw and `marker_pipeline` signatures, real-bulk settings |
+| `healthy_pbmc` | CuratedAtlasQueryR healthy blood; pseudo-bulk | raw signature, pseudo-bulk settings |
+
+`signature_sim` is the COMPASS half of the simulation benchmark
+(`../config.yml`); `run_benchmark.R` keeps the omnideconv methods until they
+are ported.
+
+## Fetch scripts (once, on a login node)
+
+```bash
+bash    R/Deconv2sc/benchmark/compass/scripts/fetch_scgate_models.sh   # -> data/scgate_db (gate.scgate_db)
+Rscript R/Deconv2sc/benchmark/compass/scripts/fetch_ding_pbmc.R        # -> data/ding_pbmc (contexts/ding_pbmc.yml)
+```
+
+`fetch_scgate_models.sh` uses git, not R, and puts the models where
+`steps/label_transfer.yml` already points. `fetch_ding_pbmc.R` downloads
+GSE132044 from GEO and writes the 10x query object (gene symbols, `experiment`
+= PBMC1/PBMC2) and the bulk table. `container/install_packages.R` is separate:
+it installs the R packages (and can also fetch the scGate models with
+`--scgate-db`).
+
 ## Run (from the repository root)
 
 ```bash
@@ -30,7 +57,8 @@ pixi run compass run         R/Deconv2sc/benchmark/compass/main.yml
 ```
 
 Outputs go to `results/<run_name>/`, the merged atlas to `atlas_build/tcm/`,
-and Nextflow's task directories to `work/` (all gitignored).
+fetched data to `data/`, and Nextflow's task directories to `work/` (all
+gitignored).
 
 ## What differs from the simulation benchmark (methods notes)
 

@@ -13,10 +13,12 @@ MuSiC, Bisque and BayesPrism run through
 runs through the Deconv2sc functions in `../R`. CIBERSORTx goes through its
 web app (`R/13_cibersortx.R`).
 
-> **The context pipeline lives next door.** [`compass/`](compass/README.md)
-> holds the configs for the `compass` CLI (the repository's tool): TCellMap
-> contexts, CuratedAtlasQueryR queries, ProjecTILs labels, COMPASS on
-> pseudo-bulk or real bulk. This README covers the simulation benchmark.
+> **COMPASS runs through the `compass` CLI now.** [`compass/`](compass/README.md)
+> holds its configs, including this simulation as the `signature_sim`
+> context (raw signature, pseudo-bulk settings, no `marker_pipeline`).
+> `run_benchmark.R` below still runs the omnideconv comparators (MuSiC,
+> Bisque, BayesPrism) and the CIBERSORTx export on the same simulation until
+> they are ported to `compass`; its COMPASS entry is switched off.
 
 **Paths.** Every path in `config.yml` may be absolute or relative. Relative
 paths are relative to the directory that holds the config file — not to the

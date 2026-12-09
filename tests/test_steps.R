@@ -293,3 +293,26 @@ test_that("apply_query_filters translates include / like / exclude to SQL", {
   expect_equal(nrow(dplyr::collect(apply_query_filters(lazy, list(include = list(), like = list(x = character(0)))))), 8)
 })
 cat("\nquery filter test done\n")
+
+# ---- simulation contexts (sigNATURE-shaped records) --------------------------
+test_that("scripts/simulation.R sums compartment bulks and builds the truth from COUNTS", {
+  wd <- file.path(tmp, "s_sim"); dir.create(wd)
+  g <- sprintf("G%03d", 1:50); smp <- c("S1", "S2", "S3")
+  mk <- function(states, n) list(
+    sim_bulk   = matrix(rpois(50 * 3, 20), 50, dimnames = list(g, smp)),
+    sim_counts = matrix(n, 3, length(states), byrow = TRUE, dimnames = list(smp, states)),
+    sim_percent = NULL)
+  cd4 <- mk(c("CD4_a", "CD4_b"), c(600, 400)); cd8 <- mk(c("CD8_a", "CD8_b"), c(100, 100))
+  saveRDS(cd4, file.path(wd, "cd4.rds")); saveRDS(cd8, file.path(wd, "cd8.rds"))
+  old <- setwd(wd); on.exit(setwd(old))
+  p <- list(context = "sim", resolution = "depth1",
+            simulation = list(bulk_slot = "sim_bulk", truth_slot = "sim_counts", merge = "sum"))
+  expect_equal(run_script("simulation.R", p, c("--files", "CD4=cd4.rds", "CD8=cd8.rds"), wd), 0)
+  b <- readRDS(file.path(wd, "bulk.rds")); tr <- readRDS(file.path(wd, "truth.rds"))
+  expect_equal(b, cd4$sim_bulk + cd8$sim_bulk)
+  # 1000 CD4 + 200 CD8 cells: CD4 share 1000/1200, NOT the 50/50 percentages give
+  expect_equal(unname(colSums(tr[c("CD4_a", "CD4_b"), ])), rep(1000 / 1200, 3))
+  expect_equal(readLines(file.path(wd, "states.txt")), rownames(tr))
+  expect_null(readRDS(file.path(wd, "lib_per_state.rds")))
+})
+cat("\nsimulation test done\n")

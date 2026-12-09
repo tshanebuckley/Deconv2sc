@@ -13,3 +13,4 @@ compass/cache/
 compass/atlas_build/
 compass/contexts/*.explore.tsv
 compass/contexts/*.explore.params.json
+compass/data/

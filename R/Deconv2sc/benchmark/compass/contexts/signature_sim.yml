@@ -1,0 +1,31 @@
+# ===========================================================================
+#  contexts/signature_sim.yml -- the collaborator's sigNATURE simulation
+#
+#  The pseudo-bulk AND the truth come from the simulation record: no query,
+#  no label transfer. The simulation is pseudo-bulk, so COMPASS runs once,
+#  with the raw signature (no marker_pipeline) and settings.pseudobulk.
+#
+#  This is the COMPASS half of the simulation benchmark (../../config.yml,
+#  run_benchmark.R); the omnideconv methods stay there until they are ported.
+# ===========================================================================
+name: "signature_sim"
+
+# COMPASS signature cells: {} = the whole merged atlas, as the simulation
+# benchmark ran it (context_yaml: null)
+atlas: {}
+
+bulk:
+  source: "simulation"
+  files:                      # one record per compartment; bulk summed, truth from sim_counts
+    CD4: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_CD4.rds"
+    CD8: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_CD8.rds"
+  bulk_slot: "sim_bulk"
+  truth_slot: "sim_counts"    # COUNTS, not sim_percent (keeps the CD4:CD8 ratio)
+  merge: "sum"
+  # Each resolution needs truth AT THAT RESOLUTION; the current files carry
+  # depth1 only. Give other resolutions their own records:
+  # by_resolution:
+  #   depth2:
+  #     files:
+  #       CD4: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_depth2_CD4.rds"
+  #       CD8: "/ix/hpark/bulk2SC/data/bulk/pseudo/sigNATURE_simulation_results_depth2_CD8.rds"

@@ -14,10 +14,10 @@
 gate:
   enabled: true
   scgate_model: ["human", "generic", "Tcell"]   # path into scGate::get_scGateDB()
-  # Pre-downloaded scGate models (compute nodes often have no internet):
-  #   Rscript container/install_packages.R ... --scgate-db <dir>
+  # Pre-downloaded scGate models (compute nodes often have no internet),
+  # fetched once with:  bash R/Deconv2sc/benchmark/compass/scripts/fetch_scgate_models.sh
   # null: the container's /opt/scgate_db if present, else download at run time.
-  scgate_db: null
+  scgate_db: "../data/scgate_db"
 
 reference:
   # States below this in the FILTERED atlas are left out of the reference

@@ -205,7 +205,12 @@ methods:
     use_full_genes: true
     warn_mb: 250
   COMPASS:
-    enabled: true
+    # COMPASS on this simulation now runs through the compass CLI:
+    #   compass/contexts/signature_sim.yml  (pixi run compass run compass/main.yml)
+    # with the raw signature and the pseudo-bulk settings -- no marker_pipeline
+    # on simulated data. Left off here so there is one COMPASS path; the
+    # settings below are kept for reference until this driver is retired.
+    enabled: false
     abundance_kind: "cell"     # $subclass$output is cell counts
     # The signature is always rebuilt from the raw atlases (atlas$cd4_rds,
     # cd8_rds) the way parameters/build_TCM.R does it:

@@ -33,6 +33,7 @@ STEPS = {
     "query":             ("QUERY",             "query",             False),
     "label_transfer":    ("LABEL_TRANSFER",    "label_transfer",    False),
     "bulk":              ("BULK",              "bulk",              False),
+    "simulation":        ("SIMULATION",        "simulation",        False),
     "compass_markers":   ("COMPASS_MARKERS",   "compass_markers",   True),
     "deconvolve":        ("DECONVOLVE",        "deconvolve",        True),
     "collect":           ("COLLECT",           "collect",           False),
@@ -244,6 +245,11 @@ class Run:
         if db:
             b.append(Path(db))
         b += [Path(c[k]).parent for c in self.contexts for k in ("query_file", "bulk_file") if c[k]]
+        for c in self.contexts:
+            sim = c.get("simulation") or {}
+            fs = list((sim.get("files") or {}).values()) + [
+                f for r in (sim.get("by_resolution") or {}).values() for f in (r.get("files") or {}).values()]
+            b += [Path(f).parent for f in fs]
         return b
 
 
@@ -300,6 +306,9 @@ def load_run(main_path: Path) -> Run:
         raise ConfigError(f"{lt_path}: missing `gate:` (enabled: true|false, scgate_model: [...])")
     if gate.get("scgate_db"):
         gate["scgate_db"] = str(rel(lt_path, gate["scgate_db"]))
+        if gate.get("enabled", True) and not Path(gate["scgate_db"]).is_dir():
+            warnings.append(f"gate.scgate_db not found yet: {gate['scgate_db']} -- fetch the models "
+                            f"(e.g. the project's fetch_scgate_models.sh) or set it to null")
     if not gate.get("enabled", True):
         warnings.append("label transfer gate is OFF: every query cell is eligible for a label "
                         "(no scGate filter)")
@@ -360,10 +369,45 @@ def load_run(main_path: Path) -> Run:
     return run
 
 
+def _load_simulation_context(name: str, cpath: Path, c: dict, steps: dict,
+                             warnings: list[str]) -> dict:
+    """bulk: {source: simulation, files: {compartment: rds}, ...} -- the bulk and
+    the truth are a simulation record; no query, no label transfer."""
+    b = c["bulk"]
+    if not b.get("files"):
+        raise ConfigError(f"{cpath}: bulk.source is 'simulation' but bulk.files is empty")
+    if c.get("query"):
+        warnings.append(f"context '{name}': simulation context -- its `query:` block is ignored")
+
+    def files(block, where):
+        out = {k: str(rel(cpath, v)) for k, v in (block or {}).items()}
+        for k, v in out.items():
+            if not Path(v).exists():
+                warnings.append(f"context '{name}': simulation file {where}{k} not found yet: {v}")
+        return out
+
+    by_res = {r: {"files": files((spec or {}).get("files"), f"by_resolution.{r}.")}
+              for r, spec in (b.get("by_resolution") or {}).items()}
+    atlas_filter = c.get("atlas") or {}
+    return {
+        "name": name, "file": str(cpath),
+        "atlas_filter": atlas_filter, "label_atlas_filter": atlas_filter,
+        "query": None, "query_file": None,
+        "bulk_kind": "simulation", "bulk_file": None, "bulk": None,
+        "simulation": {"files": files(b["files"], "files."), "by_resolution": by_res,
+                       "bulk_slot": b.get("bulk_slot", "sim_bulk"),
+                       "truth_slot": b.get("truth_slot", "sim_counts"),
+                       "merge": b.get("merge", "sum")},
+        "pseudobulk": deep_merge(steps["pseudobulk"], c.get("pseudobulk") or {}),
+    }
+
+
 def _load_context(name: str, cpath: Path, steps: dict, warnings: list[str]) -> dict:
     c = load_yaml(cpath)
     if c.get("name", name) != name:
         warnings.append(f"context file {cpath.name} names itself '{c.get('name')}'; using key '{name}'")
+    if (c.get("bulk") or {}).get("source") == "simulation":
+        return _load_simulation_context(name, cpath, c, steps, warnings)
     q = c.get("query") or {}
     source = q.get("source", "curated_atlas")
     qfile = None
@@ -426,6 +470,7 @@ def _load_context(name: str, cpath: Path, steps: dict, warnings: list[str]) -> d
         "bulk_kind": "bulk" if bulk_file else "pseudobulk",
         "bulk_file": str(bulk_file) if bulk_file else None,
         "bulk": bulk_spec,
+        "simulation": None,
         "pseudobulk": deep_merge(steps["pseudobulk"], c.get("pseudobulk") or {}),
     }
 

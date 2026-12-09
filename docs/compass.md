@@ -83,7 +83,7 @@ relative to the file they are written in. No environment variables are read.
 |---|---|
 | `main.yml` | run name, output dir, `atlas: {deconvolution, label_transfer}`, resolutions, contexts (file + `enabled`), methods (file + `enabled`), step files, execution file |
 | `atlas/<name>.yml` | per-lineage inputs, label column per resolution, merge options, output dir |
-| `contexts/<name>.yml` | `atlas:` filter, optional `label_atlas:` filter, `query:`, optional `bulk:`, `pseudobulk:` overrides |
+| `contexts/<name>.yml` | `atlas:` filter, optional `label_atlas:` filter, `query:`, optional `bulk:` (a real bulk, or `source: simulation`), `pseudobulk:` overrides |
 | `steps/label_transfer.yml` | `gate:` (on/off, scGate model, model dir), reference build, projection, keep threshold |
 | `steps/pseudobulk.yml` | scope, minimum cells per sample, cellGeometry simulation settings |
 | `steps/scoring.yml` | metrics, missing-state policy, figures |
@@ -122,10 +122,14 @@ or for a query that was gated upstream.
 
 | context | bulk | COMPASS runs | settings |
 |---|---|---|---|
+| `bulk: {source: simulation, files: ...}` | **a simulation record** (e.g. sigNATURE): bulk summed over compartment files, truth from their cell counts; no query, no label transfer | `COMPASS` (raw signature) | `settings.pseudobulk` |
 | no `bulk:` | **pseudo-bulk**, `cellGeometry::simulate_bulk()` on the kept query cells | `COMPASS` (raw signature) | `settings.pseudobulk` (`use_filter: false`, `arith_mean: true`) |
 | `bulk: {counts: ...}` | **real bulk**, truth from the paired single-cell samples | `COMPASS` (raw) and `COMPASS_sm` (`marker_pipeline()` signature) | `settings.bulk` (`use_filter: true`, `arith_mean: false`) |
 
-Signal amplification is never applied to pseudo-bulk. Pseudo-bulk
+Signal amplification is never applied to pseudo-bulk, simulated or not.
+A simulation context's signature is built on the record's truth states;
+`bulk.by_resolution.<res>.files` gives a resolution its own record (each
+resolution needs truth at that resolution). Pseudo-bulk
 compositions are either each real sample's own (`simulate.samples: observed`)
 or `cellGeometry::generate_samples()` draws (`generated`, the sigNATURE
 design: a much wider spread per state).

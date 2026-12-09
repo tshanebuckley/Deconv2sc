@@ -8,7 +8,7 @@
 #  written, relative to THIS file otherwise (the benchmark's rule).
 # ===========================================================================
 
-run_name: "skcm_pseudobulk_depth1"
+run_name: "depth1"
 out_dir:  "results"
 
 # References. `deconvolution` builds the COMPASS signature; `label_transfer`
@@ -22,9 +22,15 @@ atlas:
 resolutions: [depth1]
 
 contexts:
-  skcm:
+  skcm:                       # CuratedAtlasQueryR melanoma, cellGeometry pseudo-bulk
     file: "contexts/skcm.yml"
     enabled: true
+  signature_sim:              # the sigNATURE simulation (bulk + truth from the record)
+    file: "contexts/signature_sim.yml"
+    enabled: true
+  ding_pbmc:                  # real paired bulk; needs scripts/fetch_ding_pbmc.R first
+    file: "contexts/ding_pbmc.yml"
+    enabled: false
   healthy_pbmc:
     file: "contexts/healthy_pbmc.yml"
     enabled: false
