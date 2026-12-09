@@ -1,0 +1,7 @@
+name: "skcm"
+atlas: {CancerType: ["SKCM"]}
+query:
+  include: {disease: ["skcm"]}
+  exclude: {dataset_id: ["x"]}
+  sample_col: "sample_"
+pseudobulk: {}

@@ -1,3 +1,15 @@
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+# compass
+__pycache__/
+*.egg-info/
+.nextflow*
+tests/stub/out/
+tests/stub/work/
+tests/stub/atlas/.compass/
+tests/e2e/out/
+tests/e2e/work/
+tests/e2e/cache/
+tests/e2e/atlas/
+tests/e2e/data/

@@ -1,0 +1,44 @@
+# ===========================================================================
+#  steps/pseudobulk.yml -- the bulk step (pseudo-bulk, or real bulk + truth)
+#
+#  Contexts WITHOUT a `bulk:` block get a pseudo-bulk simulated from their
+#  labelled query cells with cellGeometry::simulate_bulk(). Contexts WITH one
+#  use the real bulk and take only `scope`, `min_cells_per_sample` and
+#  `restrict_to_atlas_genes` from here (the truth still comes from the
+#  paired single-cell samples). A context may override any key in its own
+#  `pseudobulk:` block.
+# ===========================================================================
+
+# Which cells count:
+#   "labelled"  cells that passed the gate (every cell when the gate is off)
+#               AND the label-confidence threshold ("tcells" is an old alias)
+#   (A whole-tissue bulk needs reference types for every cell; not implemented.)
+scope: "labelled"
+
+# Samples with fewer kept T cells than this are dropped: the truth would be
+# mostly sampling noise.
+min_cells_per_sample: 200
+
+# Keep only genes present in the merged atlas (bulk and reference then share
+# one feature space). The count of genes lost is reported.
+restrict_to_atlas_genes: true
+
+# Pseudo-bulk simulation (cellGeometry::simulate_bulk on the query cells)
+simulate:
+  # Where the cell counts per sample -- the truth -- come from:
+  #   "observed"   each real query sample's own kept-cell counts, drawn from
+  #                that sample's cells (donor kept; real compositions)
+  #   "generated"  cellGeometry::generate_samples() random compositions, drawn
+  #                from all samples' cells pooled (the sigNATURE design: much
+  #                wider spread per state, but samples mix donors)
+  samples: "observed"
+  times: 1                # cell counts are multiplied by this before sampling
+  method: "dirichlet"     # simulate_bulk() sampling: "dirichlet" | "unif"
+  alpha: 1
+  seed: 43
+  generated:              # only for samples: "generated"
+    n: 30
+    equal_sample: true
+    method: "unif"        # generate_samples(): "unif" | "dirichlet"
+    alpha: 1.5
+    zero_fraction: 0

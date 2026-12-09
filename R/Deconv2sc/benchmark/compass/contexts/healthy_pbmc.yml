@@ -1,0 +1,30 @@
+# ===========================================================================
+#  contexts/healthy_pbmc.yml -- healthy-donor peripheral blood
+#
+#  Disabled in main.yml until the TCellMap healthy-blood values are confirmed:
+#  TCellMap's healthy-donor PBMC is MD Anderson's own data and may hold few
+#  cells in tumour-associated states. Check per-state counts in
+#  ../atlas_build/tcm/state_counts.tsv before enabling.
+# ===========================================================================
+
+name: "healthy_pbmc"
+description: "Healthy-donor PBMC"
+
+atlas:
+  TissueType: ["Blood"]           # <-- CHECK the real value(s)
+  # CancerType: ["Healthy"]       # <-- CHECK how healthy donors are coded
+
+query:
+  source: "curated_atlas"
+  include:
+    disease: ["normal"]
+    tissue_harmonised: ["blood"]
+  like: {}
+  exclude:
+    dataset_id: []
+  prefilter_cell_types: null
+  sample_col: "sample_"
+
+bulk: null
+
+pseudobulk: {}

@@ -1,0 +1,28 @@
+# ===========================================================================
+#  End-to-end test on small public data, no Slurm, no container.
+#
+#    Rscript tests/e2e/scripts/prep_zheng_atlas.R tests/e2e/data   # stand-in atlas (GEO GSE156728)
+#    Rscript tests/e2e/scripts/prep_ding.R        tests/e2e/data   # query + paired bulk (GEO GSE132044)
+#    compass merge-atlas tests/e2e/config/atlas/standin.yml
+#    compass run         tests/e2e/config/main.yml
+#
+#  Atlas: Zheng et al. 2021 multiple-myeloma T cells, a STAND-IN for
+#  TCellMap (one of its source studies). Query + bulk: Ding et al. 2020 PBMC
+#  10x cells and the bulk RNA-seq of the same PBMC aliquots.
+#  Two contexts: ding_pseudo (pseudo-bulk -> COMPASS) and ding_bulk (real
+#  bulk -> COMPASS + COMPASS_sm).
+# ===========================================================================
+run_name: "e2e"
+out_dir: "../out"
+atlas: "atlas/standin.yml"
+resolutions: [depth1]
+contexts:
+  ding_pseudo: {file: "contexts/ding_pseudo.yml", enabled: true}
+  ding_bulk:   {file: "contexts/ding_bulk.yml",   enabled: true}
+methods:
+  COMPASS: {enabled: true, config: "methods/compass.yml"}
+steps:
+  label_transfer: "steps/label_transfer.yml"
+  pseudobulk:     "steps/pseudobulk.yml"
+  scoring:        "steps/scoring.yml"
+execution: "execution.yml"

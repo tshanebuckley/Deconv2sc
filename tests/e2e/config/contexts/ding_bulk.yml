@@ -1,0 +1,15 @@
+# Healthy PBMC, REAL bulk: the Ding bulk RNA-seq of the same PBMC aliquots
+# (PBMC1, PBMC2) -> two COMPASS runs (raw, signal-amplified), real-bulk
+# settings. GEO only has this bulk as TPM; the step warns about that.
+name: "ding_bulk"
+atlas: {TissueType: ["Blood"]}
+query:
+  source: "file"
+  file: "../../data/ding_pbmc_10x.rds"
+  include: {}
+  exclude: {}
+  sample_col: "experiment"
+bulk:
+  counts: "../../data/ding_pbmc_bulk_tpm.tsv"
+  strip_prefix: "^ENSG[0-9.]+_"
+pseudobulk: {}

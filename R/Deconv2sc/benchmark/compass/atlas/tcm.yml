@@ -1,0 +1,32 @@
+# ===========================================================================
+#  atlas/tcm.yml -- TCellMap CD4 + CD8 -> one merged reference
+#
+#    pixi run compass merge-atlas R/Deconv2sc/benchmark/compass/atlas/tcm.yml
+#
+#  Standalone; re-running with unchanged settings does nothing (cached).
+# ===========================================================================
+name: "tcm"
+
+inputs:
+  CD4: "/ix/hpark/bulk2SC/data/atlas/CD4_with_depth2.rds"
+  CD8: "/ix/hpark/bulk2SC/data/atlas/CD8_with_depth2.rds"
+
+output:
+  dir: "../atlas_build/tcm"        # merged.rds, genes.txt, metadata_summary.tsv, state_counts.tsv
+
+assay: "RNA"
+feature_join: "intersect"          # genes measured in BOTH objects only
+
+# TCellMap has no donor column: `batch` is study of origin. Used to integrate
+# study batches when building the ProjecTILs reference.
+sample_col: "batch"
+
+labels:
+  depth1: {CD4: "depth1_label", CD8: "depth1_label"}
+  depth2: {CD4: "depth2_label", CD8: "depth2_label"}
+
+min_cells_per_state: 20
+
+# tabulated into metadata_summary.tsv / state_counts.tsv after the merge --
+# write the context filters against these values
+summary_columns: ["TissueType", "CancerType", "batch", "lineage"]

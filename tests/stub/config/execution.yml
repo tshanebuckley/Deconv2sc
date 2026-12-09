@@ -1,0 +1,4 @@
+profile: ["local", "none"]
+container: {image: null}
+nextflow: {work_dir: "../work", publish_mode: "copy", network_executor: "local", curated_atlas_cache: "../cache"}
+resources: {}

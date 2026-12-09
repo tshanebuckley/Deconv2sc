@@ -1,0 +1,47 @@
+# ===========================================================================
+#  execution.yml -- where and how the pipeline runs on the CRC cluster
+#  Paths: absolute as written, relative to THIS file otherwise.
+# ===========================================================================
+
+# "slurm" + host R (below) for the first runs. With a container instead:
+# ["slurm", "singularity"] and set container.image.
+profile: ["slurm"]
+
+# Host R for every task (used when no container profile is set)
+r:
+  setup:                         # shell lines run before each task
+    - "module load r/4.6.0"
+  rscript: "Rscript"
+  # Extra R library put first on .libPaths(); install the pipeline's packages
+  # into it once with container/install_packages.R --lib <this path>.
+  lib: null                      # <-- SET ME, e.g. "/ix/hpark/bulk2SC/r_lib/compass"
+
+container:
+  image: null                    # e.g. "/ix/hpark/bulk2SC/containers/compass.sif"
+  singularity_cache: null
+  binds: ["/ix/hpark/bulk2SC"]
+
+slurm:
+  account:   "hpark"
+  partition: "htc"
+  extra: ""
+
+nextflow:
+  work_dir: "work"               # task directories; the cache lives here
+  publish_mode: "copy"
+  # Where the CuratedAtlasQueryR download runs: "slurm" or "local" (the node
+  # you launch from) if compute nodes have no internet -- then lower
+  # resources.query.memory to what that node allows.
+  network_executor: "slurm"
+  curated_atlas_cache: "cache/curated_atlas"
+
+# Per-step resources (partition optional per step)
+resources:
+  merge_atlas:       {cpus: 4,  memory: "96 GB",  time: "4h"}
+  context_reference: {cpus: 4,  memory: "96 GB",  time: "6h"}
+  query:             {cpus: 2,  memory: "64 GB",  time: "6h"}
+  label_transfer:    {cpus: 4,  memory: "64 GB",  time: "6h"}
+  bulk:              {cpus: 1,  memory: "32 GB",  time: "1h"}
+  compass_markers:   {cpus: 12, memory: "512 GB", time: "6h", partition: "smp"}   # as build_TCM.sh
+  deconvolve:        {cpus: 2,  memory: "16 GB",  time: "1h"}
+  collect:           {cpus: 1,  memory: "8 GB",   time: "30m"}

@@ -1,0 +1,46 @@
+# ===========================================================================
+#  steps/label_transfer.yml -- ProjecTILs onto the context-filtered label atlas
+#
+#  Two tasks use this file:
+#    context_reference  one ProjecTILs reference per (context, resolution)
+#    label_transfer     projects the query onto it
+#  Which atlas is the reference is set in main.yml (atlas.label_transfer).
+# ===========================================================================
+
+# The cell gate before projection. On: an scGate model removes cells that are
+# not of the reference's kind (here: non-T cells) instead of forcing them into
+# the nearest state. Off: every query cell is eligible for a label -- for a
+# reference that is not T cells, or when the query was gated upstream.
+gate:
+  enabled: true
+  scgate_model: ["human", "generic", "Tcell"]   # path into scGate::get_scGateDB()
+  # Pre-downloaded scGate models (compute nodes often have no internet):
+  #   Rscript container/install_packages.R ... --scgate-db <dir>
+  # null: the container's /opt/scgate_db if present, else download at run time.
+  scgate_db: null
+
+reference:
+  # States below this in the FILTERED atlas are left out of the reference
+  # (their cells cannot anchor a label) and reported in reference_summary.tsv.
+  # The COMPASS signature is built on the same kept states.
+  min_cells_per_state: 30
+  # Cap per state when BUILDING the reference. null = no cap.
+  max_cells_per_state: 800
+  # Integrate study batches before building ("stacas" | "none"): ProjecTILs
+  # labels by nearest neighbours in reference PCA space.
+  integration: "stacas"
+  batch_col: "batch"
+  nfeatures: 2000
+  ndim: 30
+  recalculate_umap: true
+  seed: 1234
+
+projection:
+  split_by_sample: true           # project each query sample separately
+  k: 5
+  min_confidence: 0.2             # ProjecTILs leaves calls below this NA
+  ncores: 1
+
+# Cells kept for the truth after projection
+keep:
+  min_confidence: 0.5

@@ -1,0 +1,16 @@
+# ===========================================================================
+#  steps/scoring.yml -- metrics and figures (the collect step)
+#  Same meaning as the scoring block of the original config.yml.
+# ===========================================================================
+scale: 100                      # RMSE in percentage points
+convert_mrna_to_cell: true      # only affects methods with abundance_kind: mrna
+# A truth state a method does not report: "zero" scores it as an estimate of
+# 0; "drop" scores only reported states, renormalised (as the benchmark).
+missing_states: "zero"
+coverage_level: 0.95
+se_type: "var.e"
+se_bars: "ci"
+ci_style: "none"
+split_by_lineage: true
+metric_ci_draws: 2000
+seed: 43

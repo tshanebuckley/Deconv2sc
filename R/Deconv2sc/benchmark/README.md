@@ -13,6 +13,11 @@ MuSiC, Bisque and BayesPrism run through
 runs through the Deconv2sc functions in `../R`. CIBERSORTx goes through its
 web app (`R/13_cibersortx.R`).
 
+> **The context pipeline lives next door.** [`compass/`](compass/README.md)
+> holds the configs for the `compass` CLI (the repository's tool): TCellMap
+> contexts, CuratedAtlasQueryR queries, ProjecTILs labels, COMPASS on
+> pseudo-bulk or real bulk. This README covers the simulation benchmark.
+
 **Paths.** Every path in `config.yml` may be absolute or relative. Relative
 paths are relative to the directory that holds the config file — not to the
 directory you run from — so `Rscript /anywhere/run_benchmark.R --config

@@ -6,3 +6,10 @@ data/*
 .Rhistory
 *.Rproj
 vendor/
+# compass project outputs (config files are tracked)
+compass/results/
+compass/work/
+compass/cache/
+compass/atlas_build/
+compass/contexts/*.explore.tsv
+compass/contexts/*.explore.params.json

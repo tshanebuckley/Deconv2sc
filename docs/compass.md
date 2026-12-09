@@ -1,0 +1,216 @@
+# compass — the pipeline
+
+`compass` deconvolves (pseudo-)bulk RNA-seq with COMPASS (cellGeometry,
+through the Deconv2sc functions in `R/Deconv2sc/R`) and scores it against a
+truth taken from labelled single cells. It is a CLI over a Nextflow workflow
+whose steps are R scripts. It runs on a laptop, on Slurm, with host R or a
+container, and it caches every step.
+
+```
+ per-lineage atlases ──merge-atlas──▶ merged.rds ─┬─ context filter ──▶ ProjecTILs reference ─┐
+   (once, standalone)                              └─ context filter ──▶ COMPASS signature ─┐ │
+                                                                                             │ │
+ query cells (CuratedAtlasQueryR or a file) ──▶ [gate] + projection ◀───────────────────────┼─┘
+                                                        │ labels = truth                     │
+                                                        ▼                                    │
+                        pseudo-bulk (cellGeometry) or real bulk + truth ──▶ deconvolve ◀────┘
+                                                                              │
+                                                                collect: R², RMSE, coverage, figures
+```
+
+A **project** is a folder of small YAML files. `R/Deconv2sc/benchmark/compass/`
+is the thesis project; `tests/stub` and `tests/e2e` are test projects.
+
+---
+
+## Install
+
+From a checkout, with pixi (the repository's `pixi.toml` adds `compass` as an
+editable local dependency, plus Python and Nextflow):
+
+```bash
+pixi install
+pixi run compass --help
+pixi run test-stub          # wiring check: no R, no data, no Slurm
+```
+
+### R packages for the steps
+
+Either **host R** — install once, where there is internet:
+
+```bash
+Rscript container/install_packages.R --lib /path/to/r_lib --scgate-db /path/to/scgate_db
+```
+
+and set `r.lib` (execution.yml) and `gate.scgate_db` (steps/label_transfer.yml)
+to those paths — or **a container**:
+
+```bash
+compass build-container --tag ghcr.io/<you>/compass:0.1.0 --push   # machine with Docker
+singularity pull compass.sif docker://ghcr.io/<you>/compass:0.1.0  # on the cluster
+```
+
+and set `profile: ["slurm", "singularity"]` and `container.image`. The
+container carries only dependencies; the pipeline code and the Deconv2sc
+sources are bound in from the checkout, so editing R never needs a rebuild.
+
+---
+
+## Run
+
+```bash
+compass merge-atlas <project>/atlas/<name>.yml     # once per atlas
+compass explore     <project>/contexts/<name>.yml  # values to write a query against
+compass validate    <project>/main.yml             # resolve everything, print the plan
+compass run         <project>/main.yml             # cached; rerun after any edit
+```
+
+`--dry-run` writes the params and the generated Nextflow config and prints
+the command; `--stub` runs every step's stub block; `--profile` overrides the
+profile for one launch; `--no-resume` ignores the cache once.
+
+Nextflow's head process must stay alive for the whole run: use `tmux`/`screen`
+on a login node, or submit it as a small long-running Slurm job.
+
+---
+
+## Project files
+
+**Path rule:** absolute paths are used as written; relative paths are
+relative to the file they are written in. No environment variables are read.
+
+| file | holds |
+|---|---|
+| `main.yml` | run name, output dir, `atlas: {deconvolution, label_transfer}`, resolutions, contexts (file + `enabled`), methods (file + `enabled`), step files, execution file |
+| `atlas/<name>.yml` | per-lineage inputs, label column per resolution, merge options, output dir |
+| `contexts/<name>.yml` | `atlas:` filter, optional `label_atlas:` filter, `query:`, optional `bulk:`, `pseudobulk:` overrides |
+| `steps/label_transfer.yml` | `gate:` (on/off, scGate model, model dir), reference build, projection, keep threshold |
+| `steps/pseudobulk.yml` | scope, minimum cells per sample, cellGeometry simulation settings |
+| `steps/scoring.yml` | metrics, missing-state policy, figures |
+| `methods/compass.yml` | Deconv2sc location, `markers:` / `marker_pipeline:` overrides, `deconvolve` + `settings: {pseudobulk, bulk}` |
+| `execution.yml` | profile, host R (`r: {setup, rscript, lib}`) or container, Slurm, work dir, per-step resources |
+
+### Atlases
+
+`main.yml` names two roles. Usually they are the same file:
+
+```yaml
+atlas:
+  deconvolution:  "atlas/tcm.yml"   # COMPASS signature + gene universe
+  label_transfer: "atlas/tcm.yml"   # ProjecTILs reference -> the truth
+```
+
+With different atlases the state names must match. A context can give the
+label atlas its own filter with a `label_atlas:` block. The COMPASS signature
+is built on exactly the states the label reference kept; states only one side
+has are scored per `scoring.missing_states`.
+
+### The gate
+
+```yaml
+gate:
+  enabled: true                               # false: every query cell can be labelled
+  scgate_model: ["human", "generic", "Tcell"] # any model in the scGate database
+  scgate_db: null                             # pre-downloaded models (no internet on nodes)
+```
+
+With the gate on, cells the model rejects are removed rather than forced into
+the nearest reference state. Turn it off for a reference that is not T cells,
+or for a query that was gated upstream.
+
+### Bulk kinds
+
+| context | bulk | COMPASS runs | settings |
+|---|---|---|---|
+| no `bulk:` | **pseudo-bulk**, `cellGeometry::simulate_bulk()` on the kept query cells | `COMPASS` (raw signature) | `settings.pseudobulk` (`use_filter: false`, `arith_mean: true`) |
+| `bulk: {counts: ...}` | **real bulk**, truth from the paired single-cell samples | `COMPASS` (raw) and `COMPASS_sm` (`marker_pipeline()` signature) | `settings.bulk` (`use_filter: true`, `arith_mean: false`) |
+
+Signal amplification is never applied to pseudo-bulk. Pseudo-bulk
+compositions are either each real sample's own (`simulate.samples: observed`)
+or `cellGeometry::generate_samples()` draws (`generated`, the sigNATURE
+design: a much wider spread per state).
+
+---
+
+## Caching
+
+Each task receives only its own settings, as a JSON value, plus a hash of the
+code it runs. `-resume` therefore re-runs exactly the tasks whose settings,
+inputs or code changed:
+
+| you change | re-runs |
+|---|---|
+| nothing | nothing |
+| `steps/pseudobulk.yml` | bulk → deconvolve → collect |
+| `steps/label_transfer.yml` | reference / label transfer onward |
+| a context's `query:` | that context's query onward |
+| a context's `atlas:` | that context's reference + signature onward |
+| `methods/compass.yml` `markers:` | signature → deconvolve → collect |
+| `steps/scoring.yml` | collect |
+| an R file in `src/compass/pipeline/lib` | every step |
+| `R/Deconv2sc/R/*.R` | the signature and deconvolution steps |
+| enabling a context | only that context's tasks |
+
+Input files are hashed by path and size (`cache = 'lenient'`), because shared
+filesystems report unstable timestamps. The cache lives in the work dir and in
+`<out_dir>/<run_name>/.compass` (the launch dir); delete either to start over.
+
+---
+
+## Outputs
+
+```
+<out_dir>/<run_name>/
+  run_metrics_pooled.csv  run_label_summary.tsv  run_bulk_summary.tsv
+  run_truth_spread.tsv    run_reference_summary.tsv
+  <context>/
+    query_summary.tsv  metrics_*.csv  coverage_*.csv  fig_*.png
+    <resolution>/
+      labels.tsv.gz  label_summary.tsv  states.txt  reference_summary.tsv
+      bulk.rds  <resolution>.truth.rds  bulk_summary.tsv  truth_spread.tsv
+      compass_markers/markers_raw.rds  [markers_sm.rds]
+      fits/<context>__<resolution>__COMPASS[_sm].fit.rds
+  .compass/  params.json  run.config  report.html  trace.tsv
+```
+
+`run_label_summary.tsv` counts cells per sample through each step: total,
+passed the gate, labelled, kept. Read per-state R² next to
+`run_truth_spread.tsv`: a state whose truth barely varies across samples
+cannot have an informative R².
+
+---
+
+## Layout
+
+```
+pyproject.toml           the compass package (pixi installs it editable)
+src/compass/             CLI: cli.py, config.py, nextflow.py, paths.py
+src/compass/pipeline/    main.nf, nextflow.config, scripts/ (one per step), lib/ (R)
+container/               Dockerfile + install_packages.R (also used for host R)
+tests/                   test_steps.R, test_gate.R, stub/ (wiring), e2e/ (public data)
+R/Deconv2sc/R            the COMPASS / Deconv2sc functions the pipeline calls
+R/Deconv2sc/benchmark/   the thesis project (compass/) and the simulation benchmark
+```
+
+The scoring code in `src/compass/pipeline/lib` (`21_metrics.R`,
+`22_coverage.R`, `30_figures.R`) is the benchmark's, so the pipeline and the
+simulation benchmark score identically. Keep them in step when either
+changes.
+
+## Adding a method
+
+1. Add a branch to the `switch()` in `scripts/deconvolve.R` that returns the
+   fit contract (`props` states × samples summing to 1, `method`,
+   `resolution`, `runtime`).
+2. Add the name to `SUPPORTED_METHODS` in `src/compass/config.py`.
+3. If it needs its own reference, add a process (as `COMPASS_MARKERS` does)
+   and join it into `dec_in` in `main.nf`.
+
+## Tests
+
+```bash
+pixi run test-stub                    # wiring + caching, seconds
+Rscript tests/test_steps.R            # R logic on synthetic data (needs Seurat, cellGeometry)
+Rscript tests/test_gate.R <merged.rds> <query.rds> <sample_col> [scgate_db]   # ProjecTILs, gate on/off
+# end to end on public data: see tests/e2e/config/main.yml
+```

@@ -1,0 +1,19 @@
+# Wiring test: `pixi run test-stub` (= compass run tests/stub/config/main.yml --stub)
+# runs every process's stub block (no R, no data) and exercises channels + caching.
+run_name: "stub"
+out_dir:  "../out"
+atlas:
+  deconvolution:  "atlas/tcm.yml"
+  label_transfer: "atlas/tcm.yml"
+resolutions: [depth1, depth2]
+contexts:
+  skcm:  {file: "contexts/skcm.yml", enabled: true}
+  luad:  {file: "contexts/luad.yml", enabled: true}
+  pbmc:  {file: "contexts/pbmc.yml", enabled: true}
+methods:
+  COMPASS: {enabled: true, config: "methods/compass.yml"}
+steps:
+  label_transfer: "steps/label_transfer.yml"
+  pseudobulk:     "steps/pseudobulk.yml"
+  scoring:        "steps/scoring.yml"
+execution: "execution.yml"

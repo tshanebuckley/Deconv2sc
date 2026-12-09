@@ -1,0 +1,10 @@
+name: "pbmc"
+atlas: {TissueType: ["Blood"]}
+query:
+  source: "file"
+  file: "../../data/pbmc_query.rds"
+  include: {}
+  sample_col: "sample"
+bulk:
+  counts: "../../data/bulk.tsv"
+pseudobulk: {}

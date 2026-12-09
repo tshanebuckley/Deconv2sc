@@ -1,0 +1,6 @@
+name: "tcm_stub"
+inputs: {CD4: "../../data/CD4.rds", CD8: "../../data/CD8.rds"}
+output: {dir: "../../atlas"}
+labels:
+  depth1: {CD4: "depth1_label", CD8: "depth1_label"}
+  depth2: {CD4: "depth2_label", CD8: "depth2_label"}

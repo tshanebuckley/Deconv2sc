@@ -1,0 +1,64 @@
+# ===========================================================================
+#  contexts/skcm.yml -- cutaneous melanoma, primary and metastatic tumour
+#
+#  A context is the pairing of
+#    atlas:  which reference cells are used (label transfer AND deconvolution;
+#            add a `label_atlas:` block if the label-transfer atlas needs a
+#            different filter), and
+#    query:  which cells are labelled and become the (pseudo-)bulk.
+#
+#  Values are matched exactly. Check them before the first run:
+#    atlas -> ../atlas_build/tcm/metadata_summary.tsv  (written by merge-atlas)
+#    query -> pixi run compass explore R/Deconv2sc/benchmark/compass/contexts/skcm.yml
+# ===========================================================================
+
+name: "skcm"
+description: "Cutaneous melanoma; primary and metastatic tumour"
+
+# ---- TCellMap filter -------------------------------------------------------
+# metadata column -> allowed values, AND across columns. Same format as the
+# COMPASS filters.file, so this block is handed to build_cell_markers as-is.
+atlas:
+  CancerType: ["SKCM"]
+  TissueType: ["Tumor"]           # <-- CHECK: add the metastatic value from metadata_summary.tsv
+
+# ---- query cells ------------------------------------------------------------
+# source: "curated_atlas" (CuratedAtlasQueryR, filters below) or "file" (a
+# Seurat RDS of raw counts at `file:`; include/exclude apply to its metadata).
+query:
+  source: "curated_atlas"
+  # column -> allowed values (exact match), AND across columns
+  include:
+    disease:  ["melanoma", "cutaneous melanoma"]   # <-- CHECK with `compass explore`
+  # column -> SQL LIKE patterns (any may match), AND across columns
+  like:
+    tissue_harmonised: []
+  # column -> values to drop. Use dataset_id for studies that are ALSO in
+  # TCellMap -- their cells would sit on both sides of the benchmark.
+  exclude:
+    dataset_id: []                # <-- FILL from the TCellMap study list
+  # Optional: only download cells whose CuratedAtlas label is in this list,
+  # e.g. its T-cell types. Smaller download, but adds a second, independent
+  # annotation as a gate before scGate. null = download every cell.
+  prefilter_cell_types: null
+  # pseudo-bulk unit
+  sample_col: "sample_"
+
+# ---- bulk -------------------------------------------------------------------
+# null -> pseudo-bulk simulated from the query cells (one COMPASS run, raw
+# signature, pseudo-bulk settings). Set it to a measured bulk to get the real
+# bulk settings and two COMPASS runs (raw and signal-amplified):
+#   bulk:
+#     counts: "path/to/bulk_counts.tsv"   # genes x samples, raw counts
+#     sample_map: {bulk_col: sc_sample}   # optional; default identical names
+#     strip_prefix: null                  # e.g. "^ENSG[0-9.]+_" for ENSG_SYMBOL ids
+bulk: null
+
+# ---- per-context overrides of steps/pseudobulk.yml (optional) -------------
+# "generated": cellGeometry generate_samples() compositions -- a wide spread
+# per state, which per-state R^2 needs (the sigNATURE design). "observed"
+# keeps each real sample's own composition instead.
+pseudobulk:
+  simulate:
+    samples: "generated"
+    generated: {n: 30, method: "dirichlet", alpha: 1.5}

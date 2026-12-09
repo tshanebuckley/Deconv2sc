@@ -1,6 +1,6 @@
 [workspace]
 authors = ["Shane Buckley <tshanebuckley@gmail.com>"]
-channels = ["conda-forge"]
+channels = ["conda-forge", "bioconda"]
 name = "Deconv2sc"
 platforms = ["linux-64"]
 version = "0.1.0"
@@ -9,6 +9,8 @@ version = "0.1.0"
 scripts = ["activate.sh"]
 
 [tasks]
+# wiring check of the pipeline: no R, no data, no Slurm
+test-stub = "compass run tests/stub/config/main.yml --stub"
 
 [dependencies]
 r-base = { version = ">=4.5.3,<4.6", channel = "conda-forge" }
@@ -16,3 +18,11 @@ r-tidyverse = { version = ">=2.0.0,<3", channel = "conda-forge" }
 r-essentials = { version = ">=4.5,<5", channel = "conda-forge" }
 r-devtools = { version = ">=2.5.2,<3", channel = "conda-forge" }
 r-usethis = { version = ">=3.2.1,<4", channel = "conda-forge" }
+# the compass CLI and the workflow engine it drives
+python = { version = ">=3.11", channel = "conda-forge" }
+nextflow = { version = ">=25.04", channel = "bioconda" }
+
+[pypi-dependencies]
+# this repository's CLI (pyproject.toml), installed editable: edits to
+# src/compass take effect without reinstalling
+compass = { path = ".", editable = true }

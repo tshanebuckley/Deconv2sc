@@ -1,0 +1,6 @@
+out/
+work/
+cache/
+atlas/.compass/
+atlas/metadata_summary.tsv
+atlas/state_counts.tsv

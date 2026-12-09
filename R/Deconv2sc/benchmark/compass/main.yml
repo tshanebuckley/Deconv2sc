@@ -1,0 +1,42 @@
+# ===========================================================================
+#  main.yml -- the thesis benchmark run (compass)
+#
+#    pixi run compass validate R/Deconv2sc/benchmark/compass/main.yml
+#    pixi run compass run      R/Deconv2sc/benchmark/compass/main.yml
+#
+#  Chooses WHAT runs; the files it points to say HOW. Paths: absolute as
+#  written, relative to THIS file otherwise (the benchmark's rule).
+# ===========================================================================
+
+run_name: "skcm_pseudobulk_depth1"
+out_dir:  "results"
+
+# References. `deconvolution` builds the COMPASS signature; `label_transfer`
+# is the ProjecTILs reference whose labels become the truth. Usually the
+# same atlas; both are built once by `compass merge-atlas <file>`.
+atlas:
+  deconvolution:  "atlas/tcm.yml"
+  label_transfer: "atlas/tcm.yml"
+
+# Annotation levels, as keys of `labels` in the atlas config(s).
+resolutions: [depth1]
+
+contexts:
+  skcm:
+    file: "contexts/skcm.yml"
+    enabled: true
+  healthy_pbmc:
+    file: "contexts/healthy_pbmc.yml"
+    enabled: false
+
+methods:
+  COMPASS:
+    enabled: true
+    config: "methods/compass.yml"
+
+steps:
+  label_transfer: "steps/label_transfer.yml"
+  pseudobulk:     "steps/pseudobulk.yml"
+  scoring:        "steps/scoring.yml"
+
+execution: "execution.yml"

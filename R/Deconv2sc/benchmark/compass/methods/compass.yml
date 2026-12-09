@@ -1,0 +1,49 @@
+# ===========================================================================
+#  methods/compass.yml -- COMPASS (cellGeometry through Deconv2sc)
+#
+#  Signature: ONE build_cell_markers() call per (context, resolution) on the
+#  merged deconvolution atlas, over all CD4 + CD8 states, filtered by the
+#  context's `atlas:` block and the label reference's kept states.
+#
+#    pseudo-bulk context (no `bulk:`)  ONE run "COMPASS": raw signature,
+#                                      settings.pseudobulk
+#    real-bulk context (`bulk:` set)   TWO runs, settings.bulk:
+#                                      "COMPASS"    raw signature
+#                                      "COMPASS_sm" marker_pipeline() signature
+# ===========================================================================
+
+abundance_kind: "cell"          # $subclass$output is cell counts
+
+# Deconv2sc sources (utils.R, markers.R, deconv.R).
+# null -> R/Deconv2sc/R in the compass checkout this project runs with.
+deconv2sc_src: null
+use_library: false
+
+# OVERRIDES ONLY, passed by name to build_cell_markers() / marker_pipeline();
+# anything not listed takes the function's default in R/Deconv2sc/R.
+markers: {}                     # e.g. {nsubclass: 25, expfilter: 0.5, cores: 12}
+marker_pipeline: {}             # e.g. {threshold: "otsu", format: "png"}
+
+# deconvolve() settings shared by both bulk kinds
+deconvolve:
+  comp_amount: 1
+  group_comp_amount: 0
+  convert_bulk: "none"
+  check_comp: true
+  npass: 1
+  outlier_method: "cooks"
+  outlier_cutoff: 1
+  outlier_quantile: 0.9
+  nfolds: 10
+  lambda: null
+  count_space: true
+  weight_method: "equal"
+
+# What switches with the bulk kind (each overlays `deconvolve`)
+settings:
+  pseudobulk:                   # a SUM of single cells: arithmetic means, no filter
+    use_filter: false
+    arith_mean: true
+  bulk:                         # real bulk: denoised signature, log-space means
+    use_filter: true
+    arith_mean: false

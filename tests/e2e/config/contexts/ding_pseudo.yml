@@ -1,0 +1,16 @@
+# Healthy PBMC, pseudo-bulk: cellGeometry::simulate_bulk on the labelled Ding
+# cells with generate_samples() compositions -> one COMPASS run, raw
+# signature, pseudo-bulk settings.
+name: "ding_pseudo"
+atlas: {TissueType: ["Blood"]}
+query:
+  source: "file"
+  file: "../../data/ding_pbmc_10x.rds"
+  include: {}
+  exclude: {}
+  sample_col: "experiment"
+bulk: null
+pseudobulk:
+  simulate:
+    samples: "generated"
+    generated: {n: 20, method: "dirichlet", alpha: 1.5}
