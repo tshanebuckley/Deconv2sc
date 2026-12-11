@@ -4,11 +4,14 @@
 # Used two ways:
 #   container build   Rscript install_packages.R --scgate-db /opt/scgate_db
 #   host R (no container, e.g. `module load r/4.6.0` on the cluster):
-#     Rscript container/install_packages.R --lib /path/to/r_lib --scgate-db /path/to/scgate_db
-#   then set r.lib and label_transfer gate.scgate_db in the project's configs.
+#     Rscript container/install_packages.R
+#       installs into that R's own library (your user library when the site
+#       library is read-only); execution.yml's r.lib stays null
+#     Rscript container/install_packages.R --lib /path/to/r_lib
+#       a separate library instead; then set r.lib to it
 #
-# Run it where there is internet (a login node). Fails if anything is missing
-# at the end, and writes the installed versions to <lib>/compass_R_packages.tsv
+# Run it where there is internet. Fails if anything is missing at the end, and
+# writes the installed versions to <library>/compass_R_packages.tsv
 # (container: /opt/compass/R_packages.tsv). Refs for the GitHub packages can
 # be pinned with --stacas-ref / --scgate-ref / --projectils-ref.
 # ---------------------------------------------------------------------------
@@ -22,6 +25,12 @@ if (!is.null(lib)) {
   .libPaths(c(lib, .libPaths()))
 }
 target <- .libPaths()[1]
+if (is.null(lib) && file.access(target, 2) != 0) {
+  # site library is read-only (cluster module R): use R's own user library
+  target <- path.expand(Sys.getenv("R_LIBS_USER"))
+  dir.create(target, showWarnings = FALSE, recursive = TRUE)
+  .libPaths(c(target, .libPaths()))
+}
 options(Ncpus = max(1L, parallel::detectCores() - 1L), timeout = 3600,
         repos = c(CRAN = "https://cloud.r-project.org"))
 cat("installing into", target, "\n")
@@ -56,7 +65,8 @@ if (!is.null(db)) {
 }
 
 ip <- installed.packages(lib.loc = .libPaths())[, c("Package", "Version", "LibPath")]
-vf <- if (is.null(lib)) "/opt/compass/R_packages.tsv" else file.path(lib, "compass_R_packages.tsv")
+in_container <- is.null(lib) && file.access("/opt", 2) == 0   # root: the image build
+vf <- if (in_container) "/opt/compass/R_packages.tsv" else file.path(target, "compass_R_packages.tsv")
 dir.create(dirname(vf), showWarnings = FALSE, recursive = TRUE)
 write.table(ip[order(ip[, "Package"]), ], vf, sep = "\t", quote = FALSE, row.names = FALSE)
 cat("done; versions in", vf, "\n")

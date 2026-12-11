@@ -14,7 +14,7 @@ r:
   rscript: "Rscript"
   # Extra R library put first on .libPaths(); install the pipeline's packages
   # into it once with container/install_packages.R --lib <this path>.
-  lib: null                      # <-- SET ME, e.g. "/ix/hpark/bulk2SC/r_lib/compass"
+  lib: null                      # null = the R module's own library; or a separate one, e.g. "/ix/hpark/bulk2SC/r_lib/compass"
 
 container:
   image: null                    # e.g. "/ix/hpark/bulk2SC/containers/compass.sif"
