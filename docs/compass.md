@@ -36,14 +36,18 @@ pixi run test-stub          # wiring check: no R, no data, no Slurm
 
 ### R packages for the steps
 
-Either **host R** — install once, where there is internet:
+Either **host R** — install once, where there is internet, with the R the
+steps will use (e.g. after `module load r/4.6.0`):
 
 ```bash
-Rscript container/install_packages.R --lib /path/to/r_lib --scgate-db /path/to/scgate_db
+Rscript container/install_packages.R          # into that R's own (user) library
+Rscript container/install_packages.R --lib /path/to/r_lib   # or a separate one: set r.lib
 ```
 
-and set `r.lib` (execution.yml) and `gate.scgate_db` (steps/label_transfer.yml)
-to those paths — or **a container**:
+and list the lines that load that R under `r.setup` in execution.yml. Each
+step runs them after taking the launching pixi/conda environment off `PATH`
+and unsetting `R_HOME` / `R_LIBS*`, so an R inside the pixi environment never
+mixes its packages with the module's — or **a container**:
 
 ```bash
 compass build-container --tag ghcr.io/<you>/compass:0.1.0 --push   # machine with Docker

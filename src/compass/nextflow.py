@@ -14,7 +14,28 @@ PROCESS = {step: proc for step, (proc, _, _) in STEPS.items()}
 
 def _q(s) -> str:
     """Groovy single-quoted string."""
-    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'"
+
+
+# Shell lines run before the `setup:` lines when the project brings its own R
+# (e.g. `module load r/4.6.0`). `compass` runs inside a pixi/conda environment,
+# and tasks inherit its environment: if that environment has its own R, the
+# module R would load packages built for the other R (an `undefined symbol`
+# error from a package's .so). These lines take the launcher's environment
+# prefix off PATH and drop the variables that point R at another library.
+ISOLATE_HOST_R = [
+    'if [ -n "${CONDA_PREFIX:-}" ]; then '
+    'PATH="$(printf \'%s\' "$PATH" | tr \':\' \'\\n\' | grep -vF "$CONDA_PREFIX/" | paste -sd: -)"; '
+    'export PATH; fi',
+    'unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL PIXI_PROJECT_ROOT PIXI_ENVIRONMENT_NAME '
+    'R_HOME R_LIBS R_LIBS_SITE R_LIBS_USER R_ENVIRON R_ENVIRON_USER R_PROFILE R_PROFILE_USER',
+]
+
+
+def task_setup(ex: Execution) -> list[str]:
+    """The lines run before each task: isolation from the launcher's
+    environment, then the project's own setup lines (none -> none)."""
+    return (ISOLATE_HOST_R + list(ex.setup)) if ex.setup else []
 
 
 def run_config(ex: Execution, binds: list[Path]) -> str:
@@ -25,8 +46,8 @@ def run_config(ex: Execution, binds: list[Path]) -> str:
         body.append(f"    container = {_q(ex.image)}")
     if ex.setup:
         # the same role as `setup:` lines in a hand-written sbatch script:
-        # run before every task (module load ..., a pixi shell hook, ...)
-        body.append(f"    beforeScript = {_q(chr(10).join(ex.setup))}")
+        # run before every task (module load ...), after ISOLATE_HOST_R
+        body.append(f"    beforeScript = {_q(chr(10).join(task_setup(ex)))}")
     if ex.slurm.get("partition"):
         body.append(f"    queue = {_q(ex.slurm['partition'])}")
     opts = []

@@ -19,7 +19,7 @@ import typer
 from . import __version__
 from .config import (ConfigError, code_hashes, is_uri, load_atlas, load_execution, load_run,
                      load_yaml, write_json)
-from .nextflow import command, launch, run_config
+from .nextflow import command, launch, run_config, task_setup
 from .paths import CONTAINER_DIR, PIPELINE_DIR
 
 app = typer.Typer(add_completion=False, no_args_is_help=True,
@@ -219,7 +219,7 @@ def explore(
         rcmd = [exe, "exec", "--bind", binds, ex.image] + rcmd
     elif ex.setup:
         # host R: run the same setup lines the tasks use, then R
-        rcmd = ["bash", "-lc", " && ".join(ex.setup + [" ".join(shlex.quote(x) for x in rcmd)])]
+        rcmd = ["bash", "-lc", "\n".join(["set -e"] + task_setup(ex) + [" ".join(shlex.quote(x) for x in rcmd)])]
     typer.echo("[compass] " + " ".join(shlex.quote(x) for x in rcmd))
     raise typer.Exit(subprocess.call(rcmd))
 
