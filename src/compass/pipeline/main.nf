@@ -3,10 +3,11 @@
  * compass -- Nextflow pipeline
  *
  * Launched by the `compass` CLI, which resolves the YAML configs into one
- * params file and an execution config. Two entry points:
+ * params file and an execution config. params.mode picks the workflow
+ * (Nextflow's strict parser has no -entry):
  *
- *   -entry ATLAS         per-lineage atlases -> one merged reference (standalone)
- *   (default)            the benchmark over contexts x resolutions x methods
+ *   mode: atlas          ATLAS: per-lineage atlases -> one merged reference
+ *   mode: run (default)  BENCHMARK: contexts x resolutions x methods
  *
  * BULK. A context with `bulk: {source: simulation}` brings its own pseudo-bulk
  * and truth (a simulation record, e.g. sigNATURE): no query, no label
@@ -40,8 +41,8 @@ def decJson(c, r, mname, variant, cfg, bulkKind) {
 
 // ---------------------------------------------------------------------------
 process MERGE_ATLAS {
-    tag "${params.merge.name}"
-    publishDir "${params.merge.out_dir}", mode: params.publish_mode
+    tag "${params.merge?.name}"
+    publishDir path: { "${params.merge.out_dir}" }, mode: params.publish_mode
 
     input:
     val pjson
@@ -69,7 +70,7 @@ EOF
 
 process CONTEXT_REFERENCE {
     tag "${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}", mode: params.publish_mode,
+    publishDir path: { "${params.outdir}/${ctx}/${res}" }, mode: params.publish_mode,
                pattern: '{reference_summary.tsv,states.txt}'
 
     input:
@@ -99,7 +100,7 @@ EOF
 
 process QUERY {
     tag "${ctx}"
-    publishDir "${params.outdir}/${ctx}", mode: params.publish_mode, pattern: 'query_summary.tsv'
+    publishDir path: { "${params.outdir}/${ctx}" }, mode: params.publish_mode, pattern: 'query_summary.tsv'
 
     input:
     tuple val(ctx), path(qfile, stageAs: 'query_input/*'), val(pjson)
@@ -125,7 +126,7 @@ EOF
 
 process LABEL_TRANSFER {
     tag "${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}", mode: params.publish_mode
+    publishDir path: { "${params.outdir}/${ctx}/${res}" }, mode: params.publish_mode
 
     input:
     tuple val(ctx), val(res), path(query), path(reference), val(pjson)
@@ -150,7 +151,7 @@ EOF
 
 process BULK {
     tag "${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}", mode: params.publish_mode
+    publishDir path: { "${params.outdir}/${ctx}/${res}" }, mode: params.publish_mode
 
     input:
     tuple val(ctx), val(res), path(query), path(labels), path(states), path(bulkfile, stageAs: 'bulk_input/*'), val(pjson)
@@ -181,7 +182,7 @@ EOF
 
 process SIMULATION {
     tag "${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}", mode: params.publish_mode,
+    publishDir path: { "${params.outdir}/${ctx}/${res}" }, mode: params.publish_mode,
                pattern: '{bulk_summary.tsv,truth_spread.tsv,states.txt,*.truth.rds}'
 
     input:
@@ -216,7 +217,7 @@ EOF
 
 process COMPASS_MARKERS {
     tag "${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}/compass_markers", mode: params.publish_mode
+    publishDir path: { "${params.outdir}/${ctx}/${res}/compass_markers" }, mode: params.publish_mode
 
     input:
     tuple val(ctx), val(res), val(amplify), path(states), val(pjson)
@@ -244,7 +245,7 @@ EOF
 
 process DECONVOLVE {
     tag "${variant}: ${ctx}/${res}"
-    publishDir "${params.outdir}/${ctx}/${res}/fits", mode: params.publish_mode
+    publishDir path: { "${params.outdir}/${ctx}/${res}/fits" }, mode: params.publish_mode
 
     input:
     tuple val(ctx), val(res), val(variant), path(bulk), path(markers), val(pjson)
@@ -270,7 +271,7 @@ EOF
 
 process COLLECT {
     tag "${ctx}"
-    publishDir "${params.outdir}/${ctx}", mode: params.publish_mode
+    publishDir path: { "${params.outdir}/${ctx}" }, mode: params.publish_mode
 
     input:
     tuple val(ctx), path(fits), path(truths), path(libs), val(pjson)
@@ -297,7 +298,7 @@ EOF
 }
 
 process SUMMARISE_RUN {
-    publishDir "${params.outdir}", mode: params.publish_mode
+    publishDir path: { "${params.outdir}" }, mode: params.publish_mode
 
     input:
     path tables, stageAs: 't???/*'
@@ -330,7 +331,7 @@ workflow ATLAS {
     MERGE_ATLAS(J(pm), code('merge_atlas'), channel.value(files))
 }
 
-workflow {
+workflow BENCHMARK {
     // deconvolution reference (COMPASS signature, gene universe) and the
     // label-transfer reference (ProjecTILs) -- the same atlas unless main.yml
     // names a different one under atlas.label_transfer
@@ -457,4 +458,13 @@ workflow {
              CONTEXT_REFERENCE.out.summary, SIMULATION.out.summary, SIMULATION.out.spread)
         .collect()
     SUMMARISE_RUN(tables, code('summarise_run'))
+}
+
+// ---------------------------------------------------------------------------
+workflow {
+    if (params.mode == 'atlas') {
+        ATLAS()
+    } else {
+        BENCHMARK()
+    }
 }

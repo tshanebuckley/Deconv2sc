@@ -135,7 +135,7 @@ def merge_atlas(
         _check_image(ex.image, prof)
 
     launch_dir = atlas.out_dir / ".compass"
-    params = {"pipeline_dir": str(PIPELINE_DIR), "outdir": str(atlas.out_dir),
+    params = {"mode": "atlas", "pipeline_dir": str(PIPELINE_DIR), "outdir": str(atlas.out_dir),
               "publish_mode": ex.publish_mode, "rscript": ex.rscript,
               "r_lib": str(ex.r_lib) if ex.r_lib else None,
               "merge": {"name": atlas.name, "out_dir": str(atlas.out_dir),
@@ -147,7 +147,7 @@ def merge_atlas(
              *ex.binds, *([ex.r_lib] if ex.r_lib else [])]
     cf = launch_dir / "run.config"
     cf.write_text(run_config(ex, binds))
-    cmd = command(pf, cf, ex.work_dir, prof, entry="ATLAS", resume=resume, stub=stub)
+    cmd = command(pf, cf, ex.work_dir, prof, resume=resume, stub=stub)
     raise typer.Exit(launch(cmd, launch_dir, dry_run))
 
 

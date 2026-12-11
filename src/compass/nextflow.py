@@ -75,13 +75,11 @@ def nextflow_bin() -> str:
 
 
 def command(params_file: Path, config_file: Path, work_dir: Path, profile: list[str],
-            entry: str | None = None, resume: bool = True, stub: bool = False) -> list[str]:
+            resume: bool = True, stub: bool = False) -> list[str]:
     cmd = [nextflow_bin(), "run", str(PIPELINE_DIR / "main.nf"),
            "-params-file", str(params_file), "-c", str(config_file),
            "-w", str(work_dir), "-profile", ",".join(profile),
            "-with-report", "report.html", "-with-trace", "trace.tsv"]
-    if entry:
-        cmd += ["-entry", entry]
     if resume:
         cmd.append("-resume")
     if stub:
