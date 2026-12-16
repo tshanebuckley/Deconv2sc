@@ -116,7 +116,13 @@ sample_even_by_donor <- function(donor, cap, seed = 1L) {
   unlist(lapply(names(take)[take > 0], \(d) sample(which(donor == d), take[[d]])), use.names = FALSE)
 }
 
-pull_cancer <- function(census, cancer, out_dir, genes, cap = 15000L, seed = 1L) {
+# Whole-transcriptome droplet scRNA-seq, the chemistry of most of TCM. Targeted
+# panels (BD Rhapsody Targeted mRNA), probe-based 10x Flex, plate-based and
+# other platforms are left out; assays = NULL keeps every assay.
+ASSAYS_10X <- c("10x 3' v1", "10x 3' v2", "10x 3' v3", "10x 3' transcription profiling",
+                "10x 5' v1", "10x 5' v2", "10x 5' transcription profiling")
+
+pull_cancer <- function(census, cancer, out_dir, genes, cap = 15000L, seed = 1L, assays = ASSAYS_10X) {
   obs_cols <- c(
     "soma_joinid", "dataset_id", "donor_id", "disease", "tissue_general", "tissue",
     "tissue_type", "cell_type", "assay", "suspension_type"
@@ -129,7 +135,7 @@ pull_cancer <- function(census, cancer, out_dir, genes, cap = 15000L, seed = 1L)
     as.data.frame() |>
     as_tibble() |>
     mutate(across(-soma_joinid, as.character), lineage = lineage_of(cell_type)) |>
-    filter(!is.na(lineage))
+    filter(!is.na(lineage), is.null(assays) | assay %in% assays)
   n_before <- nrow(obs)
   obs <- drop_tcm_overlap(obs)
   n_after <- nrow(obs)
