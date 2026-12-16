@@ -609,8 +609,8 @@ build_cell_markers <- function(
   # default to using max number of cores
   n.cores <- get_cores(cores)
 
-  # load the features and annotations
-  sobj <- readRDS(sobj.file)
+  # load the features and annotations (a path, or an already-loaded Seurat object)
+  sobj <- if (inherits(sobj.file, "Seurat")) sobj.file else readRDS(sobj.file)
 
   # potentially filter the seurat object
   if (!is.na(filters.file)) {
@@ -623,11 +623,10 @@ build_cell_markers <- function(
       )
     }
   }
-  # extract the data
-  counts.matrix <- as.matrix(
-    sobj@assays[[assay]][layer]
-  )
-  counts.df <- as.data.frame(counts.matrix)
+  # extract the counts, kept sparse: cellMarkers() takes a dgCMatrix directly and
+  # gives an identical signature (checked on TCM); a dense copy of a large context
+  # needs tens of GB (NSCLC: ~56k cells x ~71k genes = ~32 GB)
+  counts.matrix <- SeuratObject::LayerData(sobj, assay = assay, layer = layer)
 
   cell.type.annotations <- Seurat::FetchData(
     object = sobj,
@@ -649,7 +648,7 @@ build_cell_markers <- function(
 
   # run the signature matrix build
   signature.matrix <- cellGeometry::cellMarkers(
-    scdata = counts.df,
+    scdata = counts.matrix,
     subclass = cell.type.annotations,
     bulkdata = bulkdata,
     nsubclass = nsubclass,

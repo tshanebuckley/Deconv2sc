@@ -9,6 +9,8 @@ annotate_cell_cycle_states <- function(
   # below parameters are defaults for ccAFv2
   threshold = 0.5,
   do_sctransform = TRUE,
+  # layer ccAFv2 reads; its default (scale.data) is empty in un-scaled objects
+  layer = "data",
   # below are UCell parameters
   # w_neg = 0.5,
   chunk.size = 500,
@@ -183,6 +185,7 @@ annotate_cell_cycle_states <- function(
     threshold = threshold,
     include_g0 = FALSE,
     do_sctransform = do_sctransform,
+    layer = layer,
     assay = "RNA",
     species = species,
     gene_id = gname_type %>% tolower()
