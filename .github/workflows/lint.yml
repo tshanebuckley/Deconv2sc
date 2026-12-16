@@ -1,0 +1,21 @@
+name: lint
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.9.3
+        with:
+          cache: true
+      - name: Python (ruff)
+        run: pixi run lint-py
+      - name: R (lintr)
+        run: pixi run lint-r
+      - name: Nextflow (lint)
+        run: pixi run lint-nf

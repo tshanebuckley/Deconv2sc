@@ -12,6 +12,14 @@ scripts = ["activate.sh"]
 # wiring check of the pipeline: no R, no data, no Slurm
 test-stub = "compass run tests/stub/config/main.yml --stub"
 
+# --- linting (also run in CI: .github/workflows/lint.yml) --------------------
+lint-py = "ruff check src tests && ruff format --check src tests"
+lint-r = "Rscript tools/lint.R"
+lint-nf = "nextflow lint src/compass/pipeline/main.nf src/compass/pipeline/nextflow.config"
+lint = { depends-on = ["lint-py", "lint-r", "lint-nf"] }
+# rewrite in place: ruff fixes + format, styler for R
+fmt = "ruff check src tests --fix && ruff format src tests && Rscript tools/lint.R --fix"
+
 [dependencies]
 r-base = { version = ">=4.5.3,<4.6", channel = "conda-forge" }
 r-tidyverse = { version = ">=2.0.0,<3", channel = "conda-forge" }
@@ -20,6 +28,10 @@ r-devtools = { version = ">=2.5.2,<3", channel = "conda-forge" }
 r-usethis = { version = ">=3.2.1,<4", channel = "conda-forge" }
 # the compass CLI and the workflow engine it drives
 python = { version = ">=3.11", channel = "conda-forge" }
+# linters (pixi run lint)
+ruff = { version = ">=0.15", channel = "conda-forge" }
+r-lintr = { version = ">=3.2", channel = "conda-forge" }
+r-styler = { version = ">=1.10", channel = "conda-forge" }
 nextflow = { version = ">=25.04", channel = "bioconda" }
 
 [pypi-dependencies]
