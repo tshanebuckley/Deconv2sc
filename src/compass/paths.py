@@ -3,6 +3,7 @@
 The pipeline (main.nf, scripts/, lib/) ships inside the package, so an
 installed `compass` always runs the pipeline that matches its own version.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

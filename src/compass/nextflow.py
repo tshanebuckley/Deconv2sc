@@ -1,4 +1,5 @@
 """Build the Nextflow command line and the generated run.config."""
+
 from __future__ import annotations
 
 import shlex
@@ -25,10 +26,10 @@ def _q(s) -> str:
 # prefix off PATH and drop the variables that point R at another library.
 ISOLATE_HOST_R = [
     'if [ -n "${CONDA_PREFIX:-}" ]; then '
-    'PATH="$(printf \'%s\' "$PATH" | tr \':\' \'\\n\' | grep -vF "$CONDA_PREFIX/" | paste -sd: -)"; '
-    'export PATH; fi',
-    'unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL PIXI_PROJECT_ROOT PIXI_ENVIRONMENT_NAME '
-    'R_HOME R_LIBS R_LIBS_SITE R_LIBS_USER R_ENVIRON R_ENVIRON_USER R_PROFILE R_PROFILE_USER',
+    "PATH=\"$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vF \"$CONDA_PREFIX/\" | paste -sd: -)\"; "
+    "export PATH; fi",
+    "unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL PIXI_PROJECT_ROOT PIXI_ENVIRONMENT_NAME "
+    "R_HOME R_LIBS R_LIBS_SITE R_LIBS_USER R_ENVIRON R_ENVIRON_USER R_PROFILE R_PROFILE_USER",
 ]
 
 
@@ -74,7 +75,7 @@ def run_config(ex: Execution, binds: list[Path]) -> str:
             sel.append("executor = 'local'")
         if sel:
             body.append(f"    withName: {_q(proc)} {{ {'; '.join(sel)} }}")
-    if body:                       # Nextflow rejects an empty block
+    if body:  # Nextflow rejects an empty block
         lines += ["process {", *body, "}", ""]
 
     uniq = sorted({str(b) for b in binds if b})
@@ -90,17 +91,38 @@ def run_config(ex: Execution, binds: list[Path]) -> str:
 def nextflow_bin() -> str:
     nf = shutil.which("nextflow")
     if not nf:
-        raise FileNotFoundError("nextflow not found on PATH. In the pixi environment it is a "
-                                "dependency (pixi install); elsewhere install it or module load it.")
+        raise FileNotFoundError(
+            "nextflow not found on PATH. In the pixi environment it is a "
+            "dependency (pixi install); elsewhere install it or module load it."
+        )
     return nf
 
 
-def command(params_file: Path, config_file: Path, work_dir: Path, profile: list[str],
-            resume: bool = True, stub: bool = False) -> list[str]:
-    cmd = [nextflow_bin(), "run", str(PIPELINE_DIR / "main.nf"),
-           "-params-file", str(params_file), "-c", str(config_file),
-           "-w", str(work_dir), "-profile", ",".join(profile),
-           "-with-report", "report.html", "-with-trace", "trace.tsv"]
+def command(
+    params_file: Path,
+    config_file: Path,
+    work_dir: Path,
+    profile: list[str],
+    resume: bool = True,
+    stub: bool = False,
+) -> list[str]:
+    cmd = [
+        nextflow_bin(),
+        "run",
+        str(PIPELINE_DIR / "main.nf"),
+        "-params-file",
+        str(params_file),
+        "-c",
+        str(config_file),
+        "-w",
+        str(work_dir),
+        "-profile",
+        ",".join(profile),
+        "-with-report",
+        "report.html",
+        "-with-trace",
+        "trace.tsv",
+    ]
     if resume:
         cmd.append("-resume")
     if stub:

@@ -8,6 +8,7 @@ Resolution turns every path absolute, checks what can be checked before
 anything is submitted, and adds a content hash of the code each step runs
 (so editing a step's R code re-runs that step under -resume).
 """
+
 from __future__ import annotations
 
 import copy
@@ -28,16 +29,16 @@ PLANNED_METHODS = {"MuSiC", "Bisque", "BayesPrism", "CIBERSORTx"}
 
 # Pipeline steps -> (Nextflow process, R script, needs Deconv2sc sources)
 STEPS = {
-    "merge_atlas":       ("MERGE_ATLAS",       "merge_atlas",       False),
+    "merge_atlas": ("MERGE_ATLAS", "merge_atlas", False),
     "context_reference": ("CONTEXT_REFERENCE", "context_reference", False),
-    "query":             ("QUERY",             "query",             False),
-    "label_transfer":    ("LABEL_TRANSFER",    "label_transfer",    False),
-    "bulk":              ("BULK",              "bulk",              False),
-    "simulation":        ("SIMULATION",        "simulation",        False),
-    "compass_markers":   ("COMPASS_MARKERS",   "compass_markers",   True),
-    "deconvolve":        ("DECONVOLVE",        "deconvolve",        True),
-    "collect":           ("COLLECT",           "collect",           False),
-    "summarise_run":     ("SUMMARISE_RUN",     "summarise_run",     False),
+    "query": ("QUERY", "query", False),
+    "label_transfer": ("LABEL_TRANSFER", "label_transfer", False),
+    "bulk": ("BULK", "bulk", False),
+    "simulation": ("SIMULATION", "simulation", False),
+    "compass_markers": ("COMPASS_MARKERS", "compass_markers", True),
+    "deconvolve": ("DECONVOLVE", "deconvolve", True),
+    "collect": ("COLLECT", "collect", False),
+    "summarise_run": ("SUMMARISE_RUN", "summarise_run", False),
 }
 
 
@@ -123,8 +124,12 @@ def load_execution(path: Path) -> Execution:
         prof = [x.strip() for x in prof.split(",")]
     work = rel(path, nf.get("work_dir", "work"))
     return Execution(
-        path=path, profile=prof, image=img,
-        singularity_cache=rel(path, c["singularity_cache"]) if c.get("singularity_cache") else work / "singularity",
+        path=path,
+        profile=prof,
+        image=img,
+        singularity_cache=rel(path, c["singularity_cache"])
+        if c.get("singularity_cache")
+        else work / "singularity",
         binds=[rel(path, b) for b in (c.get("binds") or [])],
         slurm=e.get("slurm", {}) or {},
         work_dir=work,
@@ -160,9 +165,13 @@ class Atlas:
         return list(self.inputs)
 
     def as_param(self) -> dict:
-        return {"merged_rds": str(self.merged_rds), "genes_txt": str(self.genes_txt),
-                "assay": self.params["assay"], "lineages": self.lineages,
-                "config": str(self.path)}
+        return {
+            "merged_rds": str(self.merged_rds),
+            "genes_txt": str(self.genes_txt),
+            "assay": self.params["assay"],
+            "lineages": self.lineages,
+            "config": str(self.path),
+        }
 
 
 def load_atlas(path: Path) -> Atlas:
@@ -185,8 +194,14 @@ def load_atlas(path: Path) -> Atlas:
         "min_cells_per_state": a.get("min_cells_per_state", 0),
         "summary_columns": a.get("summary_columns", []),
     }
-    return Atlas(path=path, name=params["name"], inputs=inputs,
-                 out_dir=rel(path, a["output"]["dir"]), params=params, labels=labels)
+    return Atlas(
+        path=path,
+        name=params["name"],
+        inputs=inputs,
+        out_dir=rel(path, a["output"]["dir"]),
+        params=params,
+        labels=labels,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -195,8 +210,8 @@ class Run:
     main: Path
     run_name: str
     out_dir: Path
-    atlas: Atlas            # deconvolution reference
-    label_atlas: Atlas      # label-transfer reference (may be the same file)
+    atlas: Atlas  # deconvolution reference
+    label_atlas: Atlas  # label-transfer reference (may be the same file)
     execution: Execution
     resolutions: list[dict]
     contexts: list[dict]
@@ -220,8 +235,7 @@ class Run:
             "publish_mode": ex.publish_mode,
             "rscript": ex.rscript,
             "r_lib": str(ex.r_lib) if ex.r_lib else None,
-            "atlas": {"deconvolution": self.atlas.as_param(),
-                      "label_transfer": self.label_atlas.as_param()},
+            "atlas": {"deconvolution": self.atlas.as_param(), "label_transfer": self.label_atlas.as_param()},
             "resolutions": self.resolutions,
             "contexts": self.contexts,
             "methods": [{k: v for k, v in m.items() if not k.startswith("_")} for m in self.methods],
@@ -235,8 +249,15 @@ class Run:
     def binds(self) -> list[Path]:
         """Host paths the container must see (only used with a container profile)."""
         ex = self.execution
-        b = [PIPELINE_DIR, self.run_dir, ex.work_dir, self.atlas.out_dir, self.label_atlas.out_dir,
-             ex.curated_atlas_cache, *ex.binds]
+        b = [
+            PIPELINE_DIR,
+            self.run_dir,
+            ex.work_dir,
+            self.atlas.out_dir,
+            self.label_atlas.out_dir,
+            ex.curated_atlas_cache,
+            *ex.binds,
+        ]
         if self.deconv2sc_src:
             b.append(self.deconv2sc_src)
         if ex.r_lib:
@@ -248,7 +269,8 @@ class Run:
         for c in self.contexts:
             sim = c.get("simulation") or {}
             fs = list((sim.get("files") or {}).values()) + [
-                f for r in (sim.get("by_resolution") or {}).values() for f in (r.get("files") or {}).values()]
+                f for r in (sim.get("by_resolution") or {}).values() for f in (r.get("files") or {}).values()
+            ]
             b += [Path(f).parent for f in fs]
         return b
 
@@ -285,13 +307,16 @@ def load_run(main_path: Path) -> Run:
     for r in m["resolutions"]:
         for a in {atlas.path: atlas, label_atlas.path: label_atlas}.values():
             if r not in a.labels:
-                raise ConfigError(f"resolution '{r}' is not a key of labels in {a.path} "
-                                  f"(have: {', '.join(a.labels)})")
+                raise ConfigError(
+                    f"resolution '{r}' is not a key of labels in {a.path} (have: {', '.join(a.labels)})"
+                )
         res.append({"name": r, "res_col": f"resolution_{r}"})
     if label_atlas is not atlas:
-        warnings.append("label transfer and deconvolution use different atlases: the labels "
-                        "(truth) and the COMPASS signature must use the same state names; "
-                        "states only one atlas has are scored per scoring.missing_states")
+        warnings.append(
+            "label transfer and deconvolution use different atlases: the labels "
+            "(truth) and the COMPASS signature must use the same state names; "
+            "states only one atlas has are scored per scoring.missing_states"
+        )
 
     # steps
     steps = {}
@@ -307,11 +332,14 @@ def load_run(main_path: Path) -> Run:
     if gate.get("scgate_db"):
         gate["scgate_db"] = str(rel(lt_path, gate["scgate_db"]))
         if gate.get("enabled", True) and not Path(gate["scgate_db"]).is_dir():
-            warnings.append(f"gate.scgate_db not found yet: {gate['scgate_db']} -- fetch the models "
-                            f"(e.g. the project's fetch_scgate_models.sh) or set it to null")
+            warnings.append(
+                f"gate.scgate_db not found yet: {gate['scgate_db']} -- fetch the models "
+                f"(e.g. the project's fetch_scgate_models.sh) or set it to null"
+            )
     if not gate.get("enabled", True):
-        warnings.append("label transfer gate is OFF: every query cell is eligible for a label "
-                        "(no scGate filter)")
+        warnings.append(
+            "label transfer gate is OFF: every query cell is eligible for a label (no scGate filter)"
+        )
 
     # contexts
     ctxs, off = [], []
@@ -333,18 +361,28 @@ def load_run(main_path: Path) -> Run:
             continue
         if name not in SUPPORTED_METHODS:
             why = "planned through omnideconv" if name in PLANNED_METHODS else "unknown method"
-            raise ConfigError(f"method '{name}' is enabled but not wired into the pipeline yet ({why}). "
-                              f"Supported now: {', '.join(sorted(SUPPORTED_METHODS))}")
+            raise ConfigError(
+                f"method '{name}' is enabled but not wired into the pipeline yet ({why}). "
+                f"Supported now: {', '.join(sorted(SUPPORTED_METHODS))}"
+            )
         mpath = rel(main_path, spec["config"]) if spec.get("config") else None
         mc = load_yaml(mpath) if mpath else {}
         if name == "COMPASS":
             st = mc.get("settings") or {}
             miss = [k for k in ("pseudobulk", "bulk") if k not in st]
             if miss:
-                raise ConfigError(f"{mpath}: settings.{'/'.join(miss)} missing -- COMPASS needs a "
-                                  f"pseudobulk and a bulk settings block")
-        meths.append({"name": name, "abundance_kind": mc.get("abundance_kind", "cell"),
-                      "config": mc, "_path": str(mpath) if mpath else None})
+                raise ConfigError(
+                    f"{mpath}: settings.{'/'.join(miss)} missing -- COMPASS needs a "
+                    f"pseudobulk and a bulk settings block"
+                )
+        meths.append(
+            {
+                "name": name,
+                "abundance_kind": mc.get("abundance_kind", "cell"),
+                "config": mc,
+                "_path": str(mpath) if mpath else None,
+            }
+        )
     if not meths:
         raise ConfigError("no method is enabled in main.yml")
 
@@ -353,24 +391,34 @@ def load_run(main_path: Path) -> Run:
     if comp:
         src = comp["config"].get("deconv2sc_src")
         d2 = rel(Path(comp["_path"]), src) if src else default_deconv2sc_src()
-        if not comp["config"].get("use_library"):
-            if d2 is None or not (d2 / "deconv.R").exists():
-                raise ConfigError("COMPASS needs the Deconv2sc sources (utils.R, markers.R, "
-                                  f"deconv.R): not found at {d2}. Set deconv2sc_src in "
-                                  f"{comp['_path']}")
+        if not comp["config"].get("use_library") and (d2 is None or not (d2 / "deconv.R").exists()):
+            raise ConfigError(
+                "COMPASS needs the Deconv2sc sources (utils.R, markers.R, "
+                f"deconv.R): not found at {d2}. Set deconv2sc_src in "
+                f"{comp['_path']}"
+            )
         comp["config"] = dict(comp["config"], deconv2sc_src=str(d2) if d2 else None)
 
-    run = Run(main=main_path, run_name=m["run_name"],
-              out_dir=rel(main_path, m.get("out_dir", "results")),
-              atlas=atlas, label_atlas=label_atlas, execution=execution, resolutions=res,
-              contexts=ctxs, disabled_contexts=off, methods=meths, steps=steps,
-              deconv2sc_src=d2, warnings=warnings)
+    run = Run(
+        main=main_path,
+        run_name=m["run_name"],
+        out_dir=rel(main_path, m.get("out_dir", "results")),
+        atlas=atlas,
+        label_atlas=label_atlas,
+        execution=execution,
+        resolutions=res,
+        contexts=ctxs,
+        disabled_contexts=off,
+        methods=meths,
+        steps=steps,
+        deconv2sc_src=d2,
+        warnings=warnings,
+    )
     run.code = code_hashes(d2)
     return run
 
 
-def _load_simulation_context(name: str, cpath: Path, c: dict, steps: dict,
-                             warnings: list[str]) -> dict:
+def _load_simulation_context(name: str, cpath: Path, c: dict, steps: dict, warnings: list[str]) -> dict:
     """bulk: {source: simulation, files: {compartment: rds}, ...} -- the bulk and
     the truth are a simulation record; no query, no label transfer."""
     b = c["bulk"]
@@ -386,18 +434,28 @@ def _load_simulation_context(name: str, cpath: Path, c: dict, steps: dict,
                 warnings.append(f"context '{name}': simulation file {where}{k} not found yet: {v}")
         return out
 
-    by_res = {r: {"files": files((spec or {}).get("files"), f"by_resolution.{r}.")}
-              for r, spec in (b.get("by_resolution") or {}).items()}
+    by_res = {
+        r: {"files": files((spec or {}).get("files"), f"by_resolution.{r}.")}
+        for r, spec in (b.get("by_resolution") or {}).items()
+    }
     atlas_filter = c.get("atlas") or {}
     return {
-        "name": name, "file": str(cpath),
-        "atlas_filter": atlas_filter, "label_atlas_filter": atlas_filter,
-        "query": None, "query_file": None,
-        "bulk_kind": "simulation", "bulk_file": None, "bulk": None,
-        "simulation": {"files": files(b["files"], "files."), "by_resolution": by_res,
-                       "bulk_slot": b.get("bulk_slot", "sim_bulk"),
-                       "truth_slot": b.get("truth_slot", "sim_counts"),
-                       "merge": b.get("merge", "sum")},
+        "name": name,
+        "file": str(cpath),
+        "atlas_filter": atlas_filter,
+        "label_atlas_filter": atlas_filter,
+        "query": None,
+        "query_file": None,
+        "bulk_kind": "simulation",
+        "bulk_file": None,
+        "bulk": None,
+        "simulation": {
+            "files": files(b["files"], "files."),
+            "by_resolution": by_res,
+            "bulk_slot": b.get("bulk_slot", "sim_bulk"),
+            "truth_slot": b.get("truth_slot", "sim_counts"),
+            "merge": b.get("merge", "sum"),
+        },
         "pseudobulk": deep_merge(steps["pseudobulk"], c.get("pseudobulk") or {}),
     }
 
@@ -421,11 +479,14 @@ def _load_context(name: str, cpath: Path, steps: dict, warnings: list[str]) -> d
             raise ConfigError(f"{cpath}: query.like needs source 'curated_atlas'")
     elif source == "curated_atlas":
         if not (q.get("include") or q.get("like")):
-            raise ConfigError(f"{cpath}: query has no include/like filters -- that would "
-                              f"download the whole CuratedAtlas")
+            raise ConfigError(
+                f"{cpath}: query has no include/like filters -- that would download the whole CuratedAtlas"
+            )
         if not ((q.get("exclude") or {}).get("dataset_id")):
-            warnings.append(f"context '{name}': query.exclude.dataset_id is empty -- check for "
-                            f"studies that are also in the reference atlas (leakage)")
+            warnings.append(
+                f"context '{name}': query.exclude.dataset_id is empty -- check for "
+                f"studies that are also in the reference atlas (leakage)"
+            )
     else:
         raise ConfigError(f"{cpath}: query.source must be 'curated_atlas' or 'file'")
     if not (c.get("atlas") or {}):
@@ -441,11 +502,11 @@ def _load_context(name: str, cpath: Path, steps: dict, warnings: list[str]) -> d
         if not bulk_file.exists():
             warnings.append(f"context '{name}': bulk counts not found yet: {bulk_file}")
         sm = b.get("sample_map")
-        if isinstance(sm, str):              # a two-column tsv: bulk_sample, sc_sample
+        if isinstance(sm, str):  # a two-column tsv: bulk_sample, sc_sample
             smp = rel(cpath, sm)
             if not smp.exists():
                 raise ConfigError(f"{cpath}: bulk.sample_map file not found: {smp}")
-            rows = [l.rstrip("\n").split("\t") for l in smp.read_text().splitlines() if l.strip()]
+            rows = [ln.rstrip("\n").split("\t") for ln in smp.read_text().splitlines() if ln.strip()]
             if rows and rows[0][0].lower() in ("bulk", "bulk_sample"):
                 rows = rows[1:]
             sm = {r[0]: r[1] for r in rows}
@@ -457,7 +518,7 @@ def _load_context(name: str, cpath: Path, steps: dict, warnings: list[str]) -> d
         "file": str(cpath),
         "atlas_filter": atlas_filter,
         # the label-transfer atlas may need its own filter (other metadata columns)
-        "label_atlas_filter": c["label_atlas"] if "label_atlas" in c else atlas_filter,
+        "label_atlas_filter": c.get("label_atlas", atlas_filter),
         "query": {
             "source": source,
             "include": q.get("include") or {},
