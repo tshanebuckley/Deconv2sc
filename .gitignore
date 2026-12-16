@@ -13,3 +13,4 @@ tests/e2e/work/
 tests/e2e/cache/
 tests/e2e/atlas/
 tests/e2e/data/
+*.out

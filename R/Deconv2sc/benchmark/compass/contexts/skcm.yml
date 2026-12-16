@@ -20,7 +20,7 @@ description: "Cutaneous melanoma; primary and metastatic tumour"
 # COMPASS filters.file, so this block is handed to build_cell_markers as-is.
 atlas:
   CancerType: ["SKCM"]
-  TissueType: ["Tumor"]           # <-- CHECK: add the metastatic value from metadata_summary.tsv
+  TissueType: ["Primary Tumor"]           # <-- CHECK: add the metastatic value from metadata_summary.tsv
 
 # ---- query cells ------------------------------------------------------------
 # source: "curated_atlas" (CuratedAtlasQueryR, filters below) or "file" (a
