@@ -14,8 +14,10 @@
 #' Read a step's parameters (written by Nextflow from the resolved config).
 read_params <- function(path) {
   if (!file.exists(path)) stop("params file not found: ", path)
-  jsonlite::fromJSON(path, simplifyVector = TRUE, simplifyDataFrame = FALSE,
-                     simplifyMatrix = FALSE)
+  jsonlite::fromJSON(path,
+    simplifyVector = TRUE, simplifyDataFrame = FALSE,
+    simplifyMatrix = FALSE
+  )
 }
 
 #' Rows of `md` passing every filter in `filters` (column -> allowed values).
@@ -30,28 +32,41 @@ filter_by_values <- function(md, filters, what = "atlas") {
   for (col in names(filters)) {
     allowed <- as.character(unlist(filters[[col]]))
     if (!length(allowed)) next
-    if (!col %in% colnames(md))
-      stop(sprintf("%s filter: column '%s' not in metadata. Available: %s",
-                   what, col, paste(colnames(md), collapse = ", ")))
+    if (!col %in% colnames(md)) {
+      stop(sprintf(
+        "%s filter: column '%s' not in metadata. Available: %s",
+        what, col, paste(colnames(md), collapse = ", ")
+      ))
+    }
     vals <- as.character(md[[col]])
-    hit  <- vals %in% allowed
+    hit <- vals %in% allowed
     unknown <- setdiff(allowed, unique(vals))
-    if (length(unknown))
-      say(sprintf("%s filter: %s value(s) not present: %s", what, col,
-                  paste(unknown, collapse = ", ")))
+    if (length(unknown)) {
+      say(sprintf(
+        "%s filter: %s value(s) not present: %s", what, col,
+        paste(unknown, collapse = ", ")
+      ))
+    }
     keep <- keep & hit
-    say(sprintf("%s filter: %s in {%s} -> %d cells remain",
-                what, col, paste(allowed, collapse = ", "), sum(keep)))
+    say(sprintf(
+      "%s filter: %s in {%s} -> %d cells remain",
+      what, col, paste(allowed, collapse = ", "), sum(keep)
+    ))
   }
   if (!any(keep)) {
     seen <- vapply(names(filters), function(col) {
-      if (!col %in% colnames(md)) return(sprintf("%s: <missing>", col))
+      if (!col %in% colnames(md)) {
+        return(sprintf("%s: <missing>", col))
+      }
       tb <- sort(table(as.character(md[[col]])), decreasing = TRUE)
       sprintf("%s: %s", col, paste(sprintf("%s (%d)", names(tb), as.integer(tb))[seq_len(min(25, length(tb)))],
-                                   collapse = ", "))
+        collapse = ", "
+      ))
     }, character(1))
-    stop(what, " filters keep no cells. Values present:\n  ",
-         paste(seen, collapse = "\n  "))
+    stop(
+      what, " filters keep no cells. Values present:\n  ",
+      paste(seen, collapse = "\n  ")
+    )
   }
   keep
 }
@@ -66,7 +81,9 @@ write_filters_yaml <- function(filters, path) {
 #' Counts of cells per value combination, for writing context filters.
 metadata_summary <- function(md, columns, label_cols = character(0)) {
   columns <- intersect(c(columns, label_cols), colnames(md))
-  if (!length(columns)) return(tibble::tibble())
+  if (!length(columns)) {
+    return(tibble::tibble())
+  }
   md[, columns, drop = FALSE] |>
     tibble::as_tibble() |>
     dplyr::mutate(dplyr::across(dplyr::everything(), as.character)) |>

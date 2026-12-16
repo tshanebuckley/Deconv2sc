@@ -9,10 +9,12 @@ lib_source("05_label_transfer.R")
 p <- PARAMS
 say("label_transfer: ", p$context, " / ", p$resolution)
 query <- readRDS(getarg("--query"))
-ref   <- readRDS(getarg("--reference"))
-lab   <- project_query(query, ref, p$label_transfer)
+ref <- readRDS(getarg("--reference"))
+lab <- project_query(query, ref, p$label_transfer)
 
 readr::write_tsv(lab, "labels.tsv.gz")
-write_tsv_out(dplyr::mutate(label_summary(lab), context = p$context,
-                            resolution = p$resolution, .before = 1), "label_summary.tsv")
+write_tsv_out(dplyr::mutate(label_summary(lab),
+  context = p$context,
+  resolution = p$resolution, .before = 1
+), "label_summary.tsv")
 say("label_transfer done")

@@ -43,22 +43,22 @@
 # preprocess = TRUE runs variable features, scaling and PCA on the existing
 # normalised data layer; normalize = TRUE also re-runs NormalizeData() first.
 get_resolution_grid <- function(
-    object,
-    resolutions = c(0.1, 0.2, 0.4, 0.8, 1.2),
-    prefix = "state_res.",
-    preprocess = TRUE,
-    normalize = FALSE,
-    nfeatures = 2000,
-    npcs = 30,
-    dims = 1:20,
-    algorithm = 1,
-    seed = 1
+  object,
+  resolutions = c(0.1, 0.2, 0.4, 0.8, 1.2),
+  prefix = "state_res.",
+  preprocess = TRUE,
+  normalize = FALSE,
+  nfeatures = 2000,
+  npcs = 30,
+  dims = 1:20,
+  algorithm = 1,
+  seed = 1
 ) {
   stopifnot(inherits(object, "Seurat"))
   if (any(!is.finite(resolutions)) || any(resolutions <= 0)) {
     stop("resolutions must contain positive finite values.", call. = FALSE)
   }
-  
+
   set.seed(seed)
   if (preprocess) {
     # the data layer is assumed to be normalised already; set normalize = TRUE
@@ -78,14 +78,14 @@ get_resolution_grid <- function(
     max_pcs <- min(npcs, length(Seurat::VariableFeatures(object)) - 1L, ncol(object) - 1L)
     object <- Seurat::RunPCA(object, npcs = max_pcs, verbose = FALSE)
   }
-  
+
   available_pcs <- ncol(Seurat::Embeddings(object, reduction = "pca"))
   dims <- dims[dims <= available_pcs]
   if (length(dims) < 2L) {
     stop("At least two requested PCA dimensions must be available.", call. = FALSE)
   }
   object <- Seurat::FindNeighbors(object, dims = dims, verbose = FALSE)
-  
+
   for (res in sort(unique(resolutions))) {
     object <- Seurat::FindClusters(
       object,
@@ -110,7 +110,7 @@ resolution_columns <- function(object, prefix = "state_res.") {
   if (!length(selected)) {
     stop("No clustering columns begin with '", prefix, "'.", call. = FALSE)
   }
-  
+
   values <- suppressWarnings(as.numeric(substring(selected, nchar(prefix) + 1L)))
   if (anyNA(values)) {
     stop("Every clustering column suffix must be numeric.", call. = FALSE)
@@ -134,7 +134,7 @@ compute_tree_edges <- function(object, prefix = "state_res.",
   metadata <- object[[]]
   columns <- resolution_columns(object, prefix)
   resolutions <- as.numeric(substring(columns, nchar(prefix) + 1L))
-  
+
   if (!is.null(base_col)) {
     if (!base_col %in% colnames(metadata)) {
       stop("base_col '", base_col, "' was not found in Seurat metadata.", call. = FALSE)
@@ -145,11 +145,11 @@ compute_tree_edges <- function(object, prefix = "state_res.",
     columns <- c(base_col, columns)
     resolutions <- c(base_resolution, resolutions)
   }
-  
+
   if (length(columns) < 2L) stop("At least two resolutions are required.", call. = FALSE)
   rows <- list()
   row_index <- 1L
-  
+
   for (level_index in seq_len(length(columns) - 1L)) {
     parent_column <- columns[level_index]
     child_column <- columns[level_index + 1L]
@@ -206,18 +206,19 @@ compute_tree_edges <- function(object, prefix = "state_res.",
 # i.e. it flowed in from a different, non-dominant parent.
 
 add_resolved_hierarchy_columns <- function(
-    object,
-    prefix = "state_res.",
-    new_prefix = "depth.",
-    edges = NULL,
-    path_sep = "/",
-    label_with = c("cluster", "node_id")) {
+  object,
+  prefix = "state_res.",
+  new_prefix = "depth.",
+  edges = NULL,
+  path_sep = "/",
+  label_with = c("cluster", "node_id")
+) {
   stopifnot(inherits(object, "Seurat"))
   label_with <- match.arg(label_with)
   if (identical(prefix, new_prefix)) {
     stop("new_prefix must differ from prefix to avoid overwriting the source columns.", call. = FALSE)
   }
-  
+
   columns <- resolution_columns(object, prefix)
   if (length(columns) < 2L) {
     stop("At least two resolutions are required to resolve a hierarchy.", call. = FALSE)
@@ -233,10 +234,10 @@ add_resolved_hierarchy_columns <- function(
   if (length(missing_cols)) {
     stop("edges is missing required columns: ", paste(missing_cols, collapse = ", "), call. = FALSE)
   }
-  
+
   metadata <- object[[]]
   resolutions <- as.numeric(substring(columns, nchar(prefix) + 1L))
-  
+
   # lineage[[column]] : named character vector, cluster label at that
   # resolution -> resolved core lineage path down to that cluster.
   lineage <- list()
@@ -249,18 +250,17 @@ add_resolved_hierarchy_columns <- function(
   }
   names(root_path) <- root_labels
   lineage[[root_column]] <- root_path
-  
+
   for (level_index in seq_len(length(columns) - 1L)) {
     parent_column <- columns[level_index]
     child_column <- columns[level_index + 1L]
     parent_resolution <- resolutions[level_index]
     child_resolution <- resolutions[level_index + 1L]
-    
+
     level_edges <- edges[
       edges$parent_resolution == parent_resolution &
         edges$child_resolution == child_resolution &
-        edges$core_edge,
-      ,
+        edges$core_edge, ,
       drop = FALSE
     ]
     if (!nrow(level_edges)) {
@@ -283,11 +283,11 @@ add_resolved_hierarchy_columns <- function(
       )
     }
     level_edges <- level_edges[!tied, , drop = FALSE]
-    
+
     parent_lineage <- lineage[[parent_column]]
     child_labels <- as.character(level_edges$child_cluster)
     parent_labels <- as.character(level_edges$parent_cluster)
-    
+
     resolved_parent_path <- parent_lineage[parent_labels]
     if (anyNA(resolved_parent_path)) {
       orphaned <- child_labels[is.na(resolved_parent_path)]
@@ -298,7 +298,7 @@ add_resolved_hierarchy_columns <- function(
         call. = FALSE
       )
     }
-    
+
     own_label <- if (label_with == "node_id") {
       paste0(resolution_label(child_resolution), "_", child_labels)
     } else {
@@ -306,7 +306,7 @@ add_resolved_hierarchy_columns <- function(
     }
     child_path <- paste(resolved_parent_path, own_label, sep = path_sep)
     names(child_path) <- child_labels
-    
+
     # A child cluster with no core_edge row at all (edges table filtered/sparse)
     # becomes its own lineage root rather than erroring the whole run.
     all_child_labels <- sort(unique(as.character(metadata[[child_column]])))
@@ -325,10 +325,10 @@ add_resolved_hierarchy_columns <- function(
         call. = FALSE
       )
     }
-    
+
     lineage[[child_column]] <- child_path
   }
-  
+
   # Write one resolved-lineage column per resolution.
   for (level_index in seq_along(columns)) {
     column <- columns[level_index]
@@ -336,19 +336,18 @@ add_resolved_hierarchy_columns <- function(
     target_column <- paste0(new_prefix, resolution_label(resolution))
     object[[target_column]] <- unname(lineage[[column]][as.character(metadata[[column]])])
   }
-  
+
   # Per-cell consistency flag per transition: did this cell's own parent
   # cluster match the child cluster's resolved core parent?
   for (level_index in seq_len(length(columns) - 1L)) {
     parent_column <- columns[level_index]
     child_column <- columns[level_index + 1L]
     child_resolution <- resolutions[level_index + 1L]
-    
+
     level_edges <- edges[
       edges$parent_resolution == resolutions[level_index] &
         edges$child_resolution == child_resolution &
-        edges$core_edge,
-      ,
+        edges$core_edge, ,
       drop = FALSE
     ]
     level_edges <- level_edges[!duplicated(level_edges$child_cluster), , drop = FALSE]
@@ -356,14 +355,14 @@ add_resolved_hierarchy_columns <- function(
       as.character(level_edges$parent_cluster),
       as.character(level_edges$child_cluster)
     )
-    
+
     consistent_column <- paste0(new_prefix, "consistent_", resolution_label(child_resolution))
     actual_parent <- as.character(metadata[[parent_column]])
     actual_child <- as.character(metadata[[child_column]])
     expected_parent <- core_parent_of_child[actual_child]
     object[[consistent_column]] <- actual_parent == unname(expected_parent)
   }
-  
+
   object
 }
 
@@ -373,7 +372,9 @@ add_resolved_hierarchy_columns <- function(
 normalized_entropy <- function(x, levels) {
   x <- as.character(x)
   x <- x[!is.na(x) & x %in% levels]
-  if (!length(x) || length(levels) < 2L) return(NA_real_)
+  if (!length(x) || length(levels) < 2L) {
+    return(NA_real_)
+  }
   probabilities <- as.numeric(table(factor(x, levels = levels))) / length(x)
   probabilities <- probabilities[probabilities > 0]
   -sum(probabilities * log(probabilities)) / log(length(levels))
@@ -383,7 +384,9 @@ cycle_split_association <- function(child, phase, phase_levels) {
   keep <- !is.na(child) & !is.na(phase) & phase %in% phase_levels
   child <- as.character(child[keep])
   phase <- as.character(phase[keep])
-  if (!length(child) || length(unique(child)) < 2L) return(0)
+  if (!length(child) || length(unique(child)) < 2L) {
+    return(0)
+  }
   parent_distribution <- as.numeric(table(factor(phase, levels = phase_levels)))
   total <- length(phase)
   score <- 0
@@ -407,7 +410,9 @@ js_divergence <- function(p, q) {
 }
 
 stratified_permutation <- function(values, strata = NULL) {
-  if (is.null(strata)) return(sample(values, replace = FALSE))
+  if (is.null(strata)) {
+    return(sample(values, replace = FALSE))
+  }
   output <- values
   groups <- split(seq_along(values), strata, drop = TRUE)
   for (indices in groups) output[indices] <- sample(values[indices], replace = FALSE)
@@ -435,21 +440,25 @@ node_metric <- function(prepare, requires = character()) {
 # first clustering resolution.
 node_index <- function(metadata, clustering_columns, prefix,
                        base_col = NULL, base_resolution = 0) {
-  levels_spec <- lapply(clustering_columns, function(column) list(
-    column     = column,
-    resolution = as.numeric(substring(column, nchar(prefix) + 1L)),
-    node_type  = "cluster"
-  ))
+  levels_spec <- lapply(clustering_columns, function(column) {
+    list(
+      column     = column,
+      resolution = as.numeric(substring(column, nchar(prefix) + 1L)),
+      node_type  = "cluster"
+    )
+  })
   if (!is.null(base_col)) {
-    levels_spec <- c(list(list(column = base_col, resolution = base_resolution,
-                               node_type = "annotation")), levels_spec)
+    levels_spec <- c(list(list(
+      column = base_col, resolution = base_resolution,
+      node_type = "annotation"
+    )), levels_spec)
   }
-  
+
   nodes <- list()
   for (i in seq_along(levels_spec)) {
     spec <- levels_spec[[i]]
     child_column <- if (i < length(levels_spec)) levels_spec[[i + 1L]]$column else NULL
-    raw    <- metadata[[spec$column]]
+    raw <- metadata[[spec$column]]
     labels <- as.character(raw)
     # annotation levels keep factor order; clusters (and character labels) sort
     groups <- if (spec$node_type == "annotation" && is.factor(raw)) {
@@ -488,7 +497,7 @@ analyze_state_hierarchy <- function(object, metrics, output_dir = NULL,
                                     base_resolution = 0) {
   metadata <- object[[]]
   clustering_columns <- resolution_columns(object, prefix)
-  
+
   if (!is.null(base_col)) {
     if (!base_col %in% colnames(metadata)) {
       stop("base_col '", base_col, "' was not found in Seurat metadata.", call. = FALSE)
@@ -496,52 +505,62 @@ analyze_state_hierarchy <- function(object, metrics, output_dir = NULL,
     min_res <- min(as.numeric(substring(clustering_columns, nchar(prefix) + 1L)))
     if (base_resolution >= min_res) {
       stop("base_resolution (", base_resolution, ") must be below the lowest ",
-           "clustering resolution (", min_res, ").", call. = FALSE)
+        "clustering resolution (", min_res, ").",
+        call. = FALSE
+      )
     }
   }
-  
-  needed  <- unique(unlist(lapply(metrics, attr, "requires")))
+
+  needed <- unique(unlist(lapply(metrics, attr, "requires")))
   missing <- setdiff(needed, colnames(metadata))
   if (length(missing)) {
     stop("Columns not found in Seurat metadata: ",
-         paste(missing, collapse = ", "), call. = FALSE)
+      paste(missing, collapse = ", "),
+      call. = FALSE
+    )
   }
-  
+
   nodes <- node_index(metadata, clustering_columns, prefix,
-                      base_col = base_col, base_resolution = base_resolution)
-  
+    base_col = base_col, base_resolution = base_resolution
+  )
+
   spine <- data.frame(
-    node_type  = vapply(nodes, `[[`, character(1), "node_type"),
+    node_type = vapply(nodes, `[[`, character(1), "node_type"),
     resolution = vapply(nodes, `[[`, numeric(1), "resolution"),
-    cluster    = vapply(nodes, `[[`, character(1), "cluster"),
-    node_id    = vapply(nodes, `[[`, character(1), "node_id"),
-    n_cells    = vapply(nodes, function(n) length(n$cells), integer(1)),
+    cluster = vapply(nodes, `[[`, character(1), "cluster"),
+    node_id = vapply(nodes, `[[`, character(1), "node_id"),
+    n_cells = vapply(nodes, function(n) length(n$cells), integer(1)),
     stringsAsFactors = FALSE
   )
-  
+
   blocks <- lapply(names(metrics), function(name) {
     per_node <- metrics[[name]](metadata)
     rows <- lapply(nodes, function(node) {
       as.data.frame(as.list(per_node(node$cells, node)),
-                    check.names = FALSE, stringsAsFactors = FALSE)
+        check.names = FALSE, stringsAsFactors = FALSE
+      )
     })
     out <- tryCatch(do.call(rbind, rows), error = function(e) {
       stop("Metric '", name, "' returned different columns for different nodes: ",
-           conditionMessage(e), call. = FALSE)
+        conditionMessage(e),
+        call. = FALSE
+      )
     })
     rownames(out) <- NULL
     out
   })
   blocks <- Filter(function(b) NCOL(b) > 0L, blocks)
-  
+
   result <- do.call(cbind, c(list(spine), blocks))
   dup <- unique(names(result)[duplicated(names(result))])
   if (length(dup)) {
     stop("Metrics produced duplicate column names: ",
-         paste(dup, collapse = ", "), call. = FALSE)
+      paste(dup, collapse = ", "),
+      call. = FALSE
+    )
   }
   rownames(result) <- NULL
-  
+
   if (!is.null(output_dir)) {
     dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
     path <- file.path(output_dir, file)
@@ -557,20 +576,27 @@ analyze_state_hierarchy <- function(object, metrics, output_dir = NULL,
 #' Cell-cycle phase summary (from compute_node_properties())
 #' Columns: n_phase_scored, cycle_entropy, cycle_dominance, phase_prop_<phase>
 metric_phase_summary <- function(cycle_col, phase_levels = NULL) {
-  force(cycle_col); force(phase_levels)
+  force(cycle_col)
+  force(phase_levels)
   node_metric(function(metadata) {
-    x  <- metadata[[cycle_col]]
+    x <- metadata[[cycle_col]]
     lv <- as.character(if (is.null(phase_levels)) sort(unique(x)) else phase_levels)
     prop_names <- paste0("phase_prop_", make.names(lv))
     function(cells, node) {
       phases <- x[cells]
       pc <- as.numeric(table(factor(phases, levels = lv)))
-      n  <- sum(pc)
-      c(list(n_phase_scored  = as.integer(n),
-             cycle_entropy   = normalized_entropy(phases, lv),
-             cycle_dominance = if (n) max(pc) / n else NA_real_),
-        stats::setNames(as.list(if (n) pc / n else rep(NA_real_, length(lv))),
-                        prop_names))
+      n <- sum(pc)
+      c(
+        list(
+          n_phase_scored = as.integer(n),
+          cycle_entropy = normalized_entropy(phases, lv),
+          cycle_dominance = if (n) max(pc) / n else NA_real_
+        ),
+        stats::setNames(
+          as.list(if (n) pc / n else rep(NA_real_, length(lv))),
+          prop_names
+        )
+      )
     }
   }, requires = cycle_col)
 }
@@ -579,12 +605,14 @@ metric_phase_summary <- function(cycle_col, phase_levels = NULL) {
 metric_donors <- function(donor_col) {
   force(donor_col)
   node_metric(function(metadata) {
-    d  <- metadata[[donor_col]]
+    d <- metadata[[donor_col]]
     lv <- sort(unique(d))
     function(cells, node) {
       v <- d[cells]
-      list(n_donors = length(unique(v[!is.na(v)])),
-           donor_entropy = normalized_entropy(v, lv))
+      list(
+        n_donors = length(unique(v[!is.na(v)])),
+        donor_entropy = normalized_entropy(v, lv)
+      )
     }
   }, requires = donor_col)
 }
@@ -617,8 +645,10 @@ metric_summary_stats <- function(cols, summaries = c("mean", "median", "sd")) {
     vals <- lapply(stats::setNames(cols, cols), function(col) metadata[[col]])
     function(cells, node) {
       unlist(lapply(cols, function(col) {
-        stats::setNames(lapply(summaries, function(s) funs[[s]](vals[[col]][cells])),
-                        paste0(col, "_", summaries))
+        stats::setNames(
+          lapply(summaries, function(s) funs[[s]](vals[[col]][cells])),
+          paste0(col, "_", summaries)
+        )
       }), recursive = FALSE)
     }
   }, requires = cols)
@@ -637,13 +667,18 @@ metric_value_counts <- function(count_col, levels = NULL,
                                 prefix = paste0(count_col, "_"),
                                 missing_name = paste0(prefix, "n_missing"),
                                 safe_names = FALSE) {
-  force(count_col); force(levels); force(prefix); force(missing_name)
+  force(count_col)
+  force(levels)
+  force(prefix)
+  force(missing_name)
   force(safe_names)
   node_metric(function(metadata) {
     raw <- metadata[[count_col]]
     lv <- if (is.null(levels)) {
       if (is.factor(raw)) base::levels(raw) else sort(unique(raw[!is.na(raw)]))
-    } else levels
+    } else {
+      levels
+    }
     lv <- as.character(lv)
     lv <- lv[!is.na(lv) & lv != ""]
     if (anyDuplicated(lv)) stop("Duplicate levels for '", count_col, "'.", call. = FALSE)
@@ -661,8 +696,10 @@ metric_value_counts <- function(count_col, levels = NULL,
 #' Counts of each cell-cycle state (from compute_node_cycle_counts())
 #' Columns: n_<state> ..., n_other
 metric_cycle_counts <- function(cycle_col, state_levels = cell_cycle_state_levels()) {
-  metric_value_counts(cycle_col, levels = state_levels, prefix = "n_",
-                      missing_name = "n_other", safe_names = TRUE)
+  metric_value_counts(cycle_col,
+    levels = state_levels, prefix = "n_",
+    missing_name = "n_other", safe_names = TRUE
+  )
 }
 
 #' How a node's cell-cycle mix splits at the next resolution
@@ -672,26 +709,33 @@ metric_cycle_counts <- function(cycle_col, state_levels = cell_cycle_state_level
 metric_split_cycle <- function(cycle_col, phase_levels = NULL,
                                stratify_cols = character(),
                                n_permutations = 200, seed = 1) {
-  force(cycle_col); force(phase_levels); force(stratify_cols)
-  force(n_permutations); force(seed)
+  force(cycle_col)
+  force(phase_levels)
+  force(stratify_cols)
+  force(n_permutations)
+  force(seed)
   node_metric(function(metadata) {
     phase_all <- as.character(metadata[[cycle_col]])
     lv <- if (is.null(phase_levels)) sort(unique(metadata[[cycle_col]])) else phase_levels
     # seed once per run; nodes are visited in the same order as the original
     set.seed(seed)
-    empty <- list(n_children = NA_integer_,
-                  cycle_association_observed  = NA_real_,
-                  cycle_association_null_mean = NA_real_,
-                  cycle_association_null_q95  = NA_real_,
-                  cycle_association_adjusted  = NA_real_,
-                  cycle_association_p         = NA_real_)
+    empty <- list(
+      n_children = NA_integer_,
+      cycle_association_observed = NA_real_,
+      cycle_association_null_mean = NA_real_,
+      cycle_association_null_q95 = NA_real_,
+      cycle_association_adjusted = NA_real_,
+      cycle_association_p = NA_real_
+    )
     function(cells, node) {
-      if (is.null(node$child_column)) return(empty)
+      if (is.null(node$child_column)) {
+        return(empty)
+      }
       child <- as.character(metadata[[node$child_column]][cells])
       phase <- phase_all[cells]
       child_count <- length(unique(child))
       observed <- cycle_split_association(child, phase, lv)
-      
+
       strata <- if (length(stratify_cols)) {
         interaction(metadata[cells, stratify_cols, drop = FALSE], drop = TRUE)
       }
@@ -702,17 +746,23 @@ metric_split_cycle <- function(cycle_col, phase_levels = NULL,
         }, numeric(1))
       }
       null_mean <- if (length(null)) mean(null) else 0
-      null_q95  <- if (length(null)) as.numeric(stats::quantile(null, 0.95, names = FALSE)) else 0
+      null_q95 <- if (length(null)) as.numeric(stats::quantile(null, 0.95, names = FALSE)) else 0
       denom <- null_q95 - null_mean
-      adjusted <- if (child_count < 2L) 0
-      else if (denom > .Machine$double.eps) max(0, min(1, (observed - null_mean) / denom))
-      else as.numeric(observed > null_mean)
-      list(n_children = child_count,
-           cycle_association_observed  = observed,
-           cycle_association_null_mean = null_mean,
-           cycle_association_null_q95  = null_q95,
-           cycle_association_adjusted  = adjusted,
-           cycle_association_p = if (length(null)) (1 + sum(null >= observed)) / (1 + length(null)) else NA_real_)
+      adjusted <- if (child_count < 2L) {
+        0
+      } else if (denom > .Machine$double.eps) {
+        max(0, min(1, (observed - null_mean) / denom))
+      } else {
+        as.numeric(observed > null_mean)
+      }
+      list(
+        n_children = child_count,
+        cycle_association_observed = observed,
+        cycle_association_null_mean = null_mean,
+        cycle_association_null_q95 = null_q95,
+        cycle_association_adjusted = adjusted,
+        cycle_association_p = if (length(null)) (1 + sum(null >= observed)) / (1 + length(null)) else NA_real_
+      )
     }
   }, requires = c(cycle_col, stratify_cols))
 }
@@ -736,12 +786,19 @@ metric_module_scores <- function(object, markers,
                                  prefix = "ModuleScore_",
                                  method = c("seurat", "ucell"), ...) {
   method <- match.arg(method)
-  force(object); force(markers); force(summaries); force(prefix)
+  force(object)
+  force(markers)
+  force(summaries)
+  force(prefix)
   score_args <- list(...)
   node_metric(function(metadata) {
-    scored <- do.call(add_marker_module_scores,
-                      c(list(object, markers, prefix = prefix, method = method),
-                        score_args))
+    scored <- do.call(
+      add_marker_module_scores,
+      c(
+        list(object, markers, prefix = prefix, method = method),
+        score_args
+      )
+    )
     cols <- intersect(paste0(prefix, names(markers)), colnames(scored[[]]))
     if (!length(cols)) {
       warning("No module scores could be computed.", call. = FALSE)
@@ -750,11 +807,11 @@ metric_module_scores <- function(object, markers,
     # align scores to the pipeline's metadata rows, then reuse the summariser
     scores <- scored[[]][rownames(metadata), cols, drop = FALSE]
     summarise <- metric_summary_stats(cols, summaries)(scores)
-    
+
     # metric_summary_stats() names columns <col>_<summary>, one cell type at a
     # time; rename to <prefix><summary>_<cell type> and group by summary
     cell_types <- substring(cols, nchar(prefix) + 1L)
-    by_type    <- unlist(lapply(cell_types, function(ct) paste0(prefix, summaries, "_", ct)))
+    by_type <- unlist(lapply(cell_types, function(ct) paste0(prefix, summaries, "_", ct)))
     by_summary <- unlist(lapply(summaries, function(sm) paste0(prefix, sm, "_", cell_types)))
     function(cells, node) {
       out <- stats::setNames(summarise(cells, node), by_type)
@@ -795,28 +852,29 @@ metric_module_scores <- function(object, markers,
 #' @returns Named list of node_metric() objects for analyze_state_hierarchy().
 #'   Add, drop or reorder entries like any list.
 default_node_metrics <- function(
-    object,
-    count_cols,
-    cycle_col = "cell_cycle_state",
-    donor_col = NULL,
-    condition_col = NULL,
-    phase_levels = attr(object, "atlas_state_phase_levels"),
-    signature_cols = attr(object, "atlas_state_signature_columns"),
-    n_permutations = 200,
-    seed = 1,
-    markers = NULL,
-    module_score_summaries = c("mean", "sum"),
-    module_score_method = c("seurat", "ucell"),
-    module_score_args = list(),
-    module_score_prefix = "ModuleScore_") {
+  object,
+  count_cols,
+  cycle_col = "cell_cycle_state",
+  donor_col = NULL,
+  condition_col = NULL,
+  phase_levels = attr(object, "atlas_state_phase_levels"),
+  signature_cols = attr(object, "atlas_state_signature_columns"),
+  n_permutations = 200,
+  seed = 1,
+  markers = NULL,
+  module_score_summaries = c("mean", "sum"),
+  module_score_method = c("seurat", "ucell"),
+  module_score_args = list(),
+  module_score_prefix = "ModuleScore_"
+) {
   module_score_method <- match.arg(module_score_method)
   if (missing(count_cols)) {
     stop("count_cols is required; use character() for no count columns.", call. = FALSE)
   }
   if (!is.character(count_cols)) stop("count_cols must be a character vector.", call. = FALSE)
-  md  <- object[[]]
+  md <- object[[]]
   has <- function(col) !is.null(col) && col %in% colnames(md)
-  
+
   if (!has(cycle_col)) {
     stop("cycle_col '", cycle_col, "' was not found in Seurat metadata.", call. = FALSE)
   }
@@ -825,35 +883,44 @@ default_node_metrics <- function(
   absent <- setdiff(count_cols, colnames(md))
   if (length(absent)) {
     warning("count_cols not found and skipped: ", paste(absent, collapse = ", "),
-            call. = FALSE)
+      call. = FALSE
+    )
   }
-  count_cols     <- Filter(has, count_cols)
-  
+  count_cols <- Filter(has, count_cols)
+
   c(
     # compute_node_properties()
     list(phase = metric_phase_summary(cycle_col, phase_levels)),
-    if (has(donor_col))         list(donors     = metric_donors(donor_col)),
-    if (has(condition_col))     list(conditions = metric_conditions(condition_col)),
+    if (has(donor_col)) list(donors = metric_donors(donor_col)),
+    if (has(condition_col)) list(conditions = metric_conditions(condition_col)),
     if (length(signature_cols)) list(signatures = metric_summary_stats(signature_cols)),
-    
+
     # compute_node_cycle_counts()
     list(cycle_counts = metric_cycle_counts(cycle_col, cell_cycle_state_levels())),
-    
+
     # compute_node_metadata_counts(), one per count column
-    stats::setNames(lapply(count_cols, metric_value_counts),
-                    paste0("counts_", count_cols)),
-    
+    stats::setNames(
+      lapply(count_cols, metric_value_counts),
+      paste0("counts_", count_cols)
+    ),
+
     # compute_split_cycle_properties(), permutations stratified by donor
     list(splits = metric_split_cycle(
       cycle_col, phase_levels,
-      stratify_cols  = if (has(donor_col)) donor_col else character(),
-      n_permutations = n_permutations, seed = seed)),
-    
+      stratify_cols = if (has(donor_col)) donor_col else character(),
+      n_permutations = n_permutations, seed = seed
+    )),
+
     # module score per cell type: ModuleScore_mean_<cell type>, ModuleScore_sum_<cell type>
-    if (!is.null(markers)) list(module_scores = do.call(metric_module_scores, c(
-      list(object, markers, summaries = module_score_summaries,
-           prefix = module_score_prefix, method = module_score_method),
-      module_score_args)))
+    if (!is.null(markers)) {
+      list(module_scores = do.call(metric_module_scores, c(
+        list(object, markers,
+          summaries = module_score_summaries,
+          prefix = module_score_prefix, method = module_score_method
+        ),
+        module_score_args
+      )))
+    }
   )
 }
 
@@ -875,20 +942,28 @@ add_marker_module_scores <- function(object, markers,
   empty <- lengths(markers) == 0
   if (any(empty)) {
     warning("No marker genes found in object for: ",
-            paste(names(markers)[empty], collapse = ", "), call. = FALSE)
+      paste(names(markers)[empty], collapse = ", "),
+      call. = FALSE
+    )
     markers <- markers[!empty]
   }
-  if (!length(markers)) return(object)
+  if (!length(markers)) {
+    return(object)
+  }
   new <- paste0(prefix, names(markers))
-  
+
   if (method == "ucell") {
     return(UCell::AddModuleScore_UCell(
-      object, features = stats::setNames(markers, new), name = NULL, ...))
+      object,
+      features = stats::setNames(markers, new), name = NULL, ...
+    ))
   }
-  
+
   tmp <- "MS_TMP_"
-  object <- Seurat::AddModuleScore(object, features = unname(markers),
-                                   name = tmp, ...)
+  object <- Seurat::AddModuleScore(object,
+    features = unname(markers),
+    name = tmp, ...
+  )
   old <- paste0(tmp, seq_along(markers))
   scores <- stats::setNames(object[[]][, old, drop = FALSE], new)
   for (col in old) object[[col]] <- NULL

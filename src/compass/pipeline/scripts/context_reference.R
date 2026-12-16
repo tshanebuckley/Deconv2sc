@@ -9,14 +9,19 @@ lib_source(c("01_atlas.R", "05_label_transfer.R"))
 p <- PARAMS
 say("context_reference: ", p$context, " / ", p$resolution)
 atlas <- readRDS(getarg("--atlas"))
-r <- build_context_reference(atlas, filters = p$atlas_filter, res_col = p$res_col,
-                             opt = p$reference, gate = p$gate %||% list(enabled = TRUE),
-                             assay = p$assay %||% "RNA")
-rm(atlas); gc(verbose = FALSE)
+r <- build_context_reference(atlas,
+  filters = p$atlas_filter, res_col = p$res_col,
+  opt = p$reference, gate = p$gate %||% list(enabled = TRUE),
+  assay = p$assay %||% "RNA"
+)
+rm(atlas)
+gc(verbose = FALSE)
 
 saveRDS(r$ref, "reference.rds")
 writeLines(r$states, "states.txt")
 saveRDS(r$lib_per_state, "lib_per_state.rds")
-write_tsv_out(dplyr::mutate(r$summary, context = p$context, resolution = p$resolution, .before = 1),
-              "reference_summary.tsv")
+write_tsv_out(
+  dplyr::mutate(r$summary, context = p$context, resolution = p$resolution, .before = 1),
+  "reference_summary.tsv"
+)
 say("context_reference done")

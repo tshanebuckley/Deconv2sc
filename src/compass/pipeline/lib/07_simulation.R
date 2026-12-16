@@ -30,14 +30,20 @@ load_simulation_files <- function(files, bulk_slot = "sim_bulk", truth_slot = "s
     say("simulation: reading ", cmp, " <- ", basename(f))
     s <- readRDS(f)
     miss <- setdiff(c(bulk_slot, truth_slot), names(s))
-    if (length(miss))
-      stop("simulation[", cmp, "]: ", basename(f), " has no slot(s) ", paste(miss, collapse = ", "),
-           ". Available: ", paste(names(s), collapse = ", "),
-           ". Each resolution needs ground truth AT THAT RESOLUTION.")
+    if (length(miss)) {
+      stop(
+        "simulation[", cmp, "]: ", basename(f), " has no slot(s) ", paste(miss, collapse = ", "),
+        ". Available: ", paste(names(s), collapse = ", "),
+        ". Each resolution needs ground truth AT THAT RESOLUTION."
+      )
+    }
     out[[cmp]] <- list(bulk = as.matrix(s[[bulk_slot]]), truth = as.matrix(s[[truth_slot]]))
-    say(sprintf("  %s: bulk %d x %d, truth %d x %d", cmp, nrow(out[[cmp]]$bulk),
-                ncol(out[[cmp]]$bulk), nrow(out[[cmp]]$truth), ncol(out[[cmp]]$truth)))
-    rm(s); gc(verbose = FALSE)
+    say(sprintf(
+      "  %s: bulk %d x %d, truth %d x %d", cmp, nrow(out[[cmp]]$bulk),
+      ncol(out[[cmp]]$bulk), nrow(out[[cmp]]$truth), ncol(out[[cmp]]$truth)
+    ))
+    rm(s)
+    gc(verbose = FALSE)
   }
   out
 }
@@ -48,14 +54,19 @@ merge_sim_bulk <- function(sim, how = "sum") {
   s <- Reduce(intersect, lapply(sim, function(x) colnames(x$bulk)))
   if (!length(g) || !length(s)) stop("merge_sim_bulk(): compartments share no genes or no samples")
   full <- vapply(sim, function(x) nrow(x$bulk), integer(1))
-  if (any(full != length(g)))
-    say(sprintf("bulk: intersecting to %d genes shared by all compartments (had %s)",
-                length(g), paste(full, collapse = "/")))
+  if (any(full != length(g))) {
+    say(sprintf(
+      "bulk: intersecting to %d genes shared by all compartments (had %s)",
+      length(g), paste(full, collapse = "/")
+    ))
+  }
   acc <- matrix(0, length(g), length(s), dimnames = list(g, s))
   for (cmp in names(sim)) acc <- acc + sim[[cmp]]$bulk[g, s, drop = FALSE]
   if (identical(how, "mean")) acc <- acc / length(sim)
-  say(sprintf("bulk: merged %d compartments -> %d genes x %d samples (median library %.0fM)",
-              length(sim), nrow(acc), ncol(acc), stats::median(colSums(acc)) / 1e6))
+  say(sprintf(
+    "bulk: merged %d compartments -> %d genes x %d samples (median library %.0fM)",
+    length(sim), nrow(acc), ncol(acc), stats::median(colSums(acc)) / 1e6
+  ))
   acc
 }
 
@@ -64,14 +75,17 @@ merge_sim_truth <- function(sim) {
   s <- Reduce(intersect, lapply(sim, function(x) rownames(x$truth)))
   blocks <- lapply(names(sim), function(cmp) {
     tr <- sim[[cmp]]$truth[s, , drop = FALSE]
-    if (max(rowSums(tr)) <= 100.0001 && min(rowSums(tr)) >= 99.9999)
-      say("truth[", cmp, "]: input looks like percentages -- counts are preferred ",
-          "so the ratio between compartments is preserved")
+    if (max(rowSums(tr)) <= 100.0001 && min(rowSums(tr)) >= 99.9999) {
+      say(
+        "truth[", cmp, "]: input looks like percentages -- counts are preferred ",
+        "so the ratio between compartments is preserved"
+      )
+    }
     tr
   })
   dup <- Reduce(intersect, lapply(blocks, colnames))
   if (length(dup)) stop("truth: cell-type names collide across compartments: ", paste(dup, collapse = ", "))
-  m <- do.call(cbind, blocks)                 # samples x states
+  m <- do.call(cbind, blocks) # samples x states
   say(sprintf("truth: %d states x %d samples", ncol(m), nrow(m)))
   renorm_cols(t(m), total = 1)
 }

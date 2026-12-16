@@ -11,8 +11,10 @@ source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE)
 lib_source("14_compass.R")
 
 p <- PARAMS
-say("compass_markers: ", p$context, " / ", p$resolution,
-    if (isTRUE(p$amplify)) " (+ signal amplification)" else "")
+say(
+  "compass_markers: ", p$context, " / ", p$resolution,
+  if (isTRUE(p$amplify)) " (+ signal amplification)" else ""
+)
 compass_load_deconv2sc(p$deconv2sc_src, use_library = p$use_library)
 
 flt <- p$atlas_filter %||% list()
@@ -22,8 +24,10 @@ if (!is.null(getarg("--states"))) {
   say("compass_markers: restricted to the reference's ", length(st), " states")
 }
 filters <- if (length(flt)) write_filters_yaml(flt, "context_filters.yaml") else NA
-compass_markers_from_atlas(merged_rds = normalizePath(getarg("--atlas")), label_col = p$res_col,
-                           filters_yaml = filters, markers = p$markers %||% list(),
-                           pipeline = p$marker_pipeline %||% list(), out_dir = ".",
-                           resolution = p$resolution, amplify = isTRUE(p$amplify))
+compass_markers_from_atlas(
+  merged_rds = normalizePath(getarg("--atlas")), label_col = p$res_col,
+  filters_yaml = filters, markers = p$markers %||% list(),
+  pipeline = p$marker_pipeline %||% list(), out_dir = ".",
+  resolution = p$resolution, amplify = isTRUE(p$amplify)
+)
 say("compass_markers done")

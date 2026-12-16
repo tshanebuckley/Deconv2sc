@@ -14,13 +14,18 @@ bulk <- readRDS(getarg("--bulk"))
 fit <- switch(p$method,
   COMPASS = {
     compass_load_deconv2sc(p$deconv2sc_src, use_library = p$method_config$use_library)
-    run_compass_fit(bulk, markers_rds = normalizePath(getarg("--markers")),
-                    opt = p$method_config, bulk_kind = p$bulk_kind %||% "pseudobulk",
-                    scoring = p$scoring, work_dir = ".", resolution = p$resolution,
-                    variant = variant)
+    run_compass_fit(bulk,
+      markers_rds = normalizePath(getarg("--markers")),
+      opt = p$method_config, bulk_kind = p$bulk_kind %||% "pseudobulk",
+      scoring = p$scoring, work_dir = ".", resolution = p$resolution,
+      variant = variant
+    )
   },
-  stop("deconvolve: method '", p$method, "' is not wired into the pipeline yet ",
-       "(planned through omnideconv)"))
+  stop(
+    "deconvolve: method '", p$method, "' is not wired into the pipeline yet ",
+    "(planned through omnideconv)"
+  )
+)
 
 fit$context <- p$context
 saveRDS(fit, "fit.rds")

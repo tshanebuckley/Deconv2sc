@@ -22,19 +22,27 @@ POOLED_LABEL <- "All"
 read_matrix <- function(path) {
   stopifnot(file.exists(path))
   ext <- tolower(tools::file_ext(path))
-  if (ext == "rds") return(as.matrix(readRDS(path)))
+  if (ext == "rds") {
+    return(as.matrix(readRDS(path)))
+  }
   sep <- if (ext == "csv") "," else "\t"
-  df  <- utils::read.delim(path, sep = sep, header = TRUE, check.names = FALSE,
-                           stringsAsFactors = FALSE, row.names = 1)
+  df <- utils::read.delim(path,
+    sep = sep, header = TRUE, check.names = FALSE,
+    stringsAsFactors = FALSE, row.names = 1
+  )
   as.matrix(df)
 }
 
 write_tsv_matrix <- function(mat, path, rowname = "Gene") {
   dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
-  out <- cbind(setNames(data.frame(rownames(mat), check.names = FALSE), rowname),
-               as.data.frame(mat, check.names = FALSE))
-  utils::write.table(out, path, sep = "\t", quote = FALSE,
-                     row.names = FALSE, col.names = TRUE)
+  out <- cbind(
+    setNames(data.frame(rownames(mat), check.names = FALSE), rowname),
+    as.data.frame(mat, check.names = FALSE)
+  )
+  utils::write.table(out, path,
+    sep = "\t", quote = FALSE,
+    row.names = FALSE, col.names = TRUE
+  )
   invisible(path)
 }
 
@@ -58,10 +66,10 @@ renorm_cols <- function(mat, total = 1e6) {
 #' Var(x) = (sum(x^2) - n*mean(x)^2) / (n-1); `m^2` preserves dgCMatrix
 #' sparsity, so this never materialises the dense form.
 row_vars <- function(m) {
-  n  <- ncol(m)
+  n <- ncol(m)
   s1 <- Matrix::rowSums(m)
   s2 <- Matrix::rowSums(m^2)
-  v  <- (s2 - s1^2 / n) / (n - 1)
+  v <- (s2 - s1^2 / n) / (n - 1)
   stats::setNames(pmax(as.numeric(v), 0), rownames(m))
 }
 
@@ -84,8 +92,8 @@ align_cols <- function(a, b) {
 as_abundance <- function(x, states = NULL, samples = NULL, method = "?") {
   x <- as.matrix(x)
   if (!is.null(samples) && !any(colnames(x) %in% samples) &&
-       any(rownames(x) %in% samples)) {
-    x <- t(x)   # method returned samples x states; transpose it
+    any(rownames(x) %in% samples)) {
+    x <- t(x) # method returned samples x states; transpose it
   }
   if (anyNA(x)) {
     warning(sprintf("[%s] %d NA abundances set to 0", method, sum(is.na(x))))
@@ -106,7 +114,8 @@ seurat_v5 <- function() {
 get_counts <- function(obj, assay = "RNA") {
   if (seurat_v5()) {
     obj <- tryCatch(SeuratObject::JoinLayers(obj, assay = assay),
-                    error = function(e) obj)
+      error = function(e) obj
+    )
     SeuratObject::LayerData(obj, assay = assay, layer = "counts")
   } else {
     Seurat::GetAssayData(obj, assay = assay, slot = "counts")

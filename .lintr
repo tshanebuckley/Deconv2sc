@@ -1,0 +1,16 @@
+linters: linters_with_defaults(
+    line_length_linter(120),
+    # styler (tidyverse_style) is the formatter of record; its indentation and lintr's disagree
+    indentation_linter = NULL,
+    # dplyr/ggplot column names read as undefined globals; a false alarm in this codebase
+    object_usage_linter = NULL,
+    # Deconv2sc's public API uses dot.case names (cell.markers, file.name); renaming would break callers
+    object_name_linter = NULL,
+    object_length_linter = NULL,
+    commented_code_linter = NULL,
+    # house style: explicit return() and both %>% and |> are allowed
+    return_linter = NULL,
+    pipe_consistency_linter = NULL
+  )
+encoding: "UTF-8"
+exclusions: list("tests/stub", "R/Deconv2sc/benchmark")

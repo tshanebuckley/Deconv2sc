@@ -13,12 +13,14 @@ p <- PARAMS
 say("bulk: ", p$context, " / ", p$resolution, " (", p$bulk_kind, ")")
 labels <- readr::read_tsv(getarg("--labels"), show_col_types = FALSE)
 states <- readLines(getarg("--states"))
-genes  <- if (!is.null(getarg("--genes"))) readLines(getarg("--genes")) else NULL
+genes <- if (!is.null(getarg("--genes"))) readLines(getarg("--genes")) else NULL
 
 out <- if (identical(p$bulk_kind, "bulk")) {
   b <- read_bulk_counts(getarg("--bulk"), strip_prefix = p$bulk$strip_prefix)
-  real_bulk_truth(b, labels, states, p$pseudobulk, sample_map = p$bulk$sample_map,
-                  atlas_genes = genes)
+  real_bulk_truth(b, labels, states, p$pseudobulk,
+    sample_map = p$bulk$sample_map,
+    atlas_genes = genes
+  )
 } else {
   suppressPackageStartupMessages(library(cellGeometry))
   query <- readRDS(getarg("--query"))

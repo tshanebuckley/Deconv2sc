@@ -75,13 +75,18 @@ mrna_to_cell_fraction <- function(p, lib_per_state) {
     return(p)
   }
   k <- intersect(rownames(p), names(lib_per_state))
-  if (length(k) < nrow(p))
-    say(sprintf("units: %d of %d states have a library size; others left unscaled",
-                length(k), nrow(p)))
+  if (length(k) < nrow(p)) {
+    say(sprintf(
+      "units: %d of %d states have a library size; others left unscaled",
+      length(k), nrow(p)
+    ))
+  }
   out <- p
   out[k, ] <- p[k, , drop = FALSE] / as.numeric(lib_per_state[k])
-  say(sprintf("units: mRNA -> cell fraction (library size %.0f-%.0f across states)",
-              min(lib_per_state[k]), max(lib_per_state[k])))
+  say(sprintf(
+    "units: mRNA -> cell fraction (library size %.0f-%.0f across states)",
+    min(lib_per_state[k]), max(lib_per_state[k])
+  ))
   renorm_cols(out, total = 1)
 }
 
@@ -90,8 +95,9 @@ mrna_to_cell_fraction <- function(p, lib_per_state) {
 #' metadata is needed. Falls back to the text before the first underscore.
 state_lineage <- function(states, compartments = NULL) {
   out <- rep(NA_character_, length(states))
-  if (!is.null(compartments))
+  if (!is.null(compartments)) {
     for (cmp in compartments) out[startsWith(states, cmp)] <- cmp
+  }
   miss <- is.na(out)
   if (any(miss)) out[miss] <- sub("_.*$", "", states[miss])
   out
@@ -123,8 +129,10 @@ state_lineage <- function(states, compartments = NULL) {
 #'
 #' Compare methods WITHIN a panel, never across panels.
 score_by_lineage <- function(est, truth, compartments = NULL, scale = 100) {
-  a <- align_rows(est, truth); a2 <- align_cols(a$a, a$b)
-  e <- a2$a; tr <- a2$b
+  a <- align_rows(est, truth)
+  a2 <- align_cols(a$a, a$b)
+  e <- a2$a
+  tr <- a2$b
   lin <- state_lineage(rownames(e), compartments)
 
   rows <- list(dplyr::mutate(score_proportions(e, tr, scale)$pooled, lineage = "All"))
@@ -132,35 +140,50 @@ score_by_lineage <- function(est, truth, compartments = NULL, scale = 100) {
     k <- which(lin == L)
     if (length(k) < 2L) next
     rows[[length(rows) + 1L]] <- dplyr::mutate(
-      score_proportions(renorm_cols(e[k, , drop = FALSE], 1),
-                        renorm_cols(tr[k, , drop = FALSE], 1), scale)$pooled,
-      lineage = L)
+      score_proportions(
+        renorm_cols(e[k, , drop = FALSE], 1),
+        renorm_cols(tr[k, , drop = FALSE], 1), scale
+      )$pooled,
+      lineage = L
+    )
   }
   dplyr::bind_rows(rows)
 }
 
-.r2   <- function(t, e) { ss <- sum((t - mean(t))^2); if (ss <= 0) NA_real_ else 1 - sum((t - e)^2) / ss }
+.r2 <- function(t, e) {
+  ss <- sum((t - mean(t))^2)
+  if (ss <= 0) NA_real_ else 1 - sum((t - e)^2) / ss
+}
 .rmse <- function(t, e) sqrt(mean((t - e)^2))
-.pr2  <- function(t, e) { r <- suppressWarnings(stats::cor(t, e)); if (is.na(r)) NA_real_ else r^2 }
+.pr2 <- function(t, e) {
+  r <- suppressWarnings(stats::cor(t, e))
+  if (is.na(r)) NA_real_ else r^2
+}
 
 #' @param est   states x samples, estimated proportions
 #' @param truth states x samples, true proportions
 #' @param scale multiplier applied before scoring; 100 -> percentage points
 #' @return list(pooled, per_sample, per_state) of tibbles
 score_proportions <- function(est, truth, scale = 100) {
-  a  <- align_rows(est, truth); a2 <- align_cols(a$a, a$b)
-  e  <- a2$a * scale; t <- a2$b * scale
+  a <- align_rows(est, truth)
+  a2 <- align_cols(a$a, a$b)
+  e <- a2$a * scale
+  t <- a2$b * scale
 
-  if (nrow(e) < nrow(est))
-    say(sprintf("scoring: %d of %d estimated states matched the truth table",
-                nrow(e), nrow(est)))
+  if (nrow(e) < nrow(est)) {
+    say(sprintf(
+      "scoring: %d of %d estimated states matched the truth table",
+      nrow(e), nrow(est)
+    ))
+  }
 
   per_sample <- tibble::tibble(
     sample     = colnames(e),
     n_states   = nrow(e),
-    r2         = vapply(seq_len(ncol(e)), function(j) .r2(t[, j], e[, j]),   numeric(1)),
+    r2         = vapply(seq_len(ncol(e)), function(j) .r2(t[, j], e[, j]), numeric(1)),
     rmse       = vapply(seq_len(ncol(e)), function(j) .rmse(t[, j], e[, j]), numeric(1)),
-    pearson_r2 = vapply(seq_len(ncol(e)), function(j) .pr2(t[, j], e[, j]),  numeric(1)))
+    pearson_r2 = vapply(seq_len(ncol(e)), function(j) .pr2(t[, j], e[, j]), numeric(1))
+  )
 
   per_state <- tibble::tibble(
     state       = rownames(e),
@@ -169,21 +192,23 @@ score_proportions <- function(est, truth, scale = 100) {
     mean_truth  = rowMeans(t),
     mean_est    = rowMeans(e),
     bias        = rowMeans(e) - rowMeans(t),
-    r2          = vapply(seq_len(nrow(e)), function(i) .r2(t[i, ], e[i, ]),   numeric(1)),
+    r2          = vapply(seq_len(nrow(e)), function(i) .r2(t[i, ], e[i, ]), numeric(1)),
     rmse        = vapply(seq_len(nrow(e)), function(i) .rmse(t[i, ], e[i, ]), numeric(1)),
-    pearson_r2  = vapply(seq_len(nrow(e)), function(i) .pr2(t[i, ], e[i, ]),  numeric(1)))
+    pearson_r2  = vapply(seq_len(nrow(e)), function(i) .pr2(t[i, ], e[i, ]), numeric(1))
+  )
 
   pooled <- tibble::tibble(
     n_states = nrow(e), n_samples = ncol(e),
-    r2         = .r2(as.vector(t), as.vector(e)),
-    rmse       = .rmse(as.vector(t), as.vector(e)),
+    r2 = .r2(as.vector(t), as.vector(e)),
+    rmse = .rmse(as.vector(t), as.vector(e)),
     pearson_r2 = .pr2(as.vector(t), as.vector(e)),
     # across-sample spread of the per-sample metric -> error bars on the figure
-    r2_mean    = mean(per_sample$r2,   na.rm = TRUE),
-    r2_sem     = stats::sd(per_sample$r2,   na.rm = TRUE) / sqrt(ncol(e)),
-    rmse_mean  = mean(per_sample$rmse, na.rm = TRUE),
-    rmse_sem   = stats::sd(per_sample$rmse, na.rm = TRUE) / sqrt(ncol(e)),
-    scale      = if (scale == 100) "percentage points" else as.character(scale))
+    r2_mean = mean(per_sample$r2, na.rm = TRUE),
+    r2_sem = stats::sd(per_sample$r2, na.rm = TRUE) / sqrt(ncol(e)),
+    rmse_mean = mean(per_sample$rmse, na.rm = TRUE),
+    rmse_sem = stats::sd(per_sample$rmse, na.rm = TRUE) / sqrt(ncol(e)),
+    scale = if (scale == 100) "percentage points" else as.character(scale)
+  )
 
   list(pooled = pooled, per_sample = per_sample, per_state = per_state)
 }
@@ -192,12 +217,17 @@ score_proportions <- function(est, truth, scale = 100) {
 #' Mirrors the collaborator's `tidy_df` (sampleID | cell | obs | pred) so the
 #' two can be compared directly.
 tidy_proportions <- function(est, truth, scale = 100) {
-  a <- align_rows(est, truth); a2 <- align_cols(a$a, a$b)
-  expand.grid(cell = rownames(a2$a), sampleID = colnames(a2$a),
-              stringsAsFactors = FALSE) |>
+  a <- align_rows(est, truth)
+  a2 <- align_cols(a$a, a$b)
+  expand.grid(
+    cell = rownames(a2$a), sampleID = colnames(a2$a),
+    stringsAsFactors = FALSE
+  ) |>
     tibble::as_tibble() |>
-    dplyr::mutate(obs  = as.vector(a2$b * scale),
-                  pred = as.vector(a2$a * scale))
+    dplyr::mutate(
+      obs = as.vector(a2$b * scale),
+      pred = as.vector(a2$a * scale)
+    )
 }
 
 
@@ -246,31 +276,40 @@ tidy_proportions <- function(est, truth, scale = 100) {
 #' @return one-row tibble with r2/rmse quantiles, or NULL if se is unusable
 metric_ci_from_se <- function(est, se, truth, rdf = Inf, level = 0.95,
                               n_draws = 2000L, scale = 100, seed = 43L) {
-  if (is.null(se)) return(NULL)
-  a <- align_rows(est, truth); a2 <- align_cols(a$a, a$b)
-  e <- a2$a; tr <- a2$b
+  if (is.null(se)) {
+    return(NULL)
+  }
+  a <- align_rows(est, truth)
+  a2 <- align_cols(a$a, a$b)
+  e <- a2$a
+  tr <- a2$b
   s <- .broadcast_se(se, e)
-  if (all(!is.finite(s))) return(NULL)
+  if (all(!is.finite(s))) {
+    return(NULL)
+  }
   s[!is.finite(s)] <- 0
 
   set.seed(seed)
-  K <- nrow(e); J <- ncol(e)
-  r2 <- numeric(n_draws); rm_ <- numeric(n_draws)
+  K <- nrow(e)
+  J <- ncol(e)
+  r2 <- numeric(n_draws)
+  rm_ <- numeric(n_draws)
   for (m in seq_len(n_draws)) {
     jitter <- matrix(stats::rt(K * J, df = if (is.finite(rdf)) rdf else 1e6), K, J)
     d <- pmax(e + s * jitter, 0)
     d <- renorm_cols(d, total = 1)
-    r2[m]  <- .r2(as.vector(tr * scale), as.vector(d * scale))
+    r2[m] <- .r2(as.vector(tr * scale), as.vector(d * scale))
     rm_[m] <- .rmse(as.vector(tr * scale), as.vector(d * scale))
   }
   q <- c((1 - level) / 2, 1 - (1 - level) / 2)
   tibble::tibble(
-    r2_lo   = unname(stats::quantile(r2,  q[1], na.rm = TRUE)),
-    r2_hi   = unname(stats::quantile(r2,  q[2], na.rm = TRUE)),
+    r2_lo = unname(stats::quantile(r2, q[1], na.rm = TRUE)),
+    r2_hi = unname(stats::quantile(r2, q[2], na.rm = TRUE)),
     rmse_lo = unname(stats::quantile(rm_, q[1], na.rm = TRUE)),
     rmse_hi = unname(stats::quantile(rm_, q[2], na.rm = TRUE)),
     ci_level = level, ci_draws = n_draws, ci_rdf = rdf,
-    ci_source = "propagated cellGeometry se()")
+    ci_source = "propagated cellGeometry se()"
+  )
 }
 
 # ---------------------------------------------------------------------------
@@ -292,14 +331,20 @@ metric_ci_from_se <- function(est, se, truth, rdf = Inf, level = 0.95,
 reconcile_states <- function(est, truth, policy = "zero", label = "") {
   policy <- match.arg(policy, c("zero", "drop"))
   miss <- setdiff(rownames(truth), rownames(est))
-  if (!length(miss)) return(list(est = est, truth = truth))
+  if (!length(miss)) {
+    return(list(est = est, truth = truth))
+  }
   share <- mean(colSums(truth[miss, , drop = FALSE])) * 100
-  say(sprintf("  %s: %d of %d truth state(s) not reported (%.1f%% of cells on average) -> '%s': %s",
-              label, length(miss), nrow(truth), share, policy, paste(miss, collapse = ", ")))
+  say(sprintf(
+    "  %s: %d of %d truth state(s) not reported (%.1f%% of cells on average) -> '%s': %s",
+    label, length(miss), nrow(truth), share, policy, paste(miss, collapse = ", ")
+  ))
   if (policy == "zero") {
     pad <- matrix(0, length(miss), ncol(est), dimnames = list(miss, colnames(est)))
-    list(est = rbind(est, pad)[c(rownames(truth), setdiff(rownames(est), rownames(truth))), , drop = FALSE],
-         truth = truth)
+    list(
+      est = rbind(est, pad)[c(rownames(truth), setdiff(rownames(est), rownames(truth))), , drop = FALSE],
+      truth = truth
+    )
   } else {
     k <- intersect(rownames(truth), rownames(est))
     list(est = renorm_cols(est[k, , drop = FALSE], 1), truth = renorm_cols(truth[k, , drop = FALSE], 1))

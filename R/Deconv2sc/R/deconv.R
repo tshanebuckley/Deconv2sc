@@ -4,31 +4,31 @@
 # well across multiple bulk datasets.
 # Optionally save the cell marker object as an RDS file.
 # Also includes an option to save the updates markers when matching sc to bulk data.
-deconvolve = function(
-    cell_markers,
-    bulk_data_dir,
-    path = NA,
-    file.name = "deconv.rds",
-    comp_amount = 1,
-    group_comp_amount = 0,
-    convert_bulk = "none",
-    # Signature-space and averaging controls, exposed because they have to change
-    # for pseudo-bulk: cellGeometry's own pseudo-bulk runs use use_filter = FALSE
-    # and arith_mean = TRUE (arith_mean is the setting the build_cell_markers()
-    # comment flags as the pseudo-bulk case). Defaults below are unchanged from
-    # the previous hardcoded values, so existing callers behave identically.
-    count_space = TRUE,
-    weight_method = "equal",
-    use_filter = TRUE,
-    arith_mean = FALSE,
-    lambda = NULL,
-    nfolds = 10,
-    check_comp = TRUE,
-    npass = 1,
-    outlier_method = "cooks",
-    outlier_cutoff = 1,
-    outlier_quantile = 0.9,
-    verbose = TRUE
+deconvolve <- function(
+  cell_markers,
+  bulk_data_dir,
+  path = NA,
+  file.name = "deconv.rds",
+  comp_amount = 1,
+  group_comp_amount = 0,
+  convert_bulk = "none",
+  # Signature-space and averaging controls, exposed because they have to change
+  # for pseudo-bulk: cellGeometry's own pseudo-bulk runs use use_filter = FALSE
+  # and arith_mean = TRUE (arith_mean is the setting the build_cell_markers()
+  # comment flags as the pseudo-bulk case). Defaults below are unchanged from
+  # the previous hardcoded values, so existing callers behave identically.
+  count_space = TRUE,
+  weight_method = "equal",
+  use_filter = TRUE,
+  arith_mean = FALSE,
+  lambda = NULL,
+  nfolds = 10,
+  check_comp = TRUE,
+  npass = 1,
+  outlier_method = "cooks",
+  outlier_cutoff = 1,
+  outlier_quantile = 0.9,
+  verbose = TRUE
 ) {
   # log some running info
   print(paste0(
@@ -43,16 +43,16 @@ deconvolve = function(
     "Targeting cell markers in: ",
     cell_markers
   ))
-  
+
   # load the cell markers RDS file
-  cell.markers = readRDS(cell_markers)
+  cell.markers <- readRDS(cell_markers)
   # load the bulk data (should be saved as a parquet file)
-  bulk.data = load_bulk_rnaseq(bulk_data_dir)
-  
+  bulk.data <- load_bulk_rnaseq(bulk_data_dir)
+
   # log how long deconvolution took to run:
   start_time <- Sys.time()
   print("Deconvolution starting...")
-  
+
   # Ensure time prints even if the function fails
   on.exit({
     log_runtime(
@@ -60,13 +60,13 @@ deconvolve = function(
       start_time = start_time
     )
   })
-  
+
   missing_genes <- setdiff(
     unlist(cell.markers$geneset),
     rownames(bulk.data)
   )
-  num_missing = length(missing_genes)
-  
+  num_missing <- length(missing_genes)
+
   print(
     paste0(
       "Number of genes missing between single cell and bulk data: ",
@@ -74,25 +74,25 @@ deconvolve = function(
       "."
     )
   )
-  
+
   # update the markers to confirm matching to the current bulk dataset
-  updated.markers = cellGeometry::updateMarkers(
+  updated.markers <- cellGeometry::updateMarkers(
     object = cell.markers,
     bulkdata = bulk.data
   )
-  
+
   missing_genes <- setdiff(
     unlist(updated.markers$geneset),
     rownames(bulk.data)
   )
-  num_missing = length(missing_genes)
-  
+  num_missing <- length(missing_genes)
+
   stopifnot("The single cell and bulk markers could not be consolidated before deconvolution." = num_missing == 0)
-  
+
   print("Markers synced between the single cell and bulk datasets.")
-  
+
   # run the deconvolution
-  fit = cellGeometry::deconvolute(
+  fit <- cellGeometry::deconvolute(
     mk = updated.markers,
     test = bulk.data,
     # default to expecting the data as the raw counts without preemptive log2 transform (typical cellGeometry default)
@@ -104,15 +104,18 @@ deconvolve = function(
     # default to not weight any genes, though this may be a good feature to include
     weights = NULL,
     weight_method = weight_method,
-    # note for later, if we want to use compensation, we would likely never set this to FALSE as this is an important feature of cellGeometry (prevents negative cell proportion projections)
+    # compensation: keep TRUE; it is an important cellGeometry feature
+    # (prevents negative cell proportion projections)
     adjust_comp = TRUE,
     # cellGeometry default uses the denoised signature matrix; set FALSE for pseudo-bulk
     use_filter = use_filter,
     # mostly for pseudo-bulk simulations; set TRUE when deconvoluting pseudo-bulk
     arith_mean = arith_mean,
-    # leave this as the cellGeometry default of FALSE/"none": because it would not make sense to scale the bulk data to an atlas
-    convert_bulk = convert_bulk, 
-    # setting this applied L2 regularization to the underlying ridge regression for subclass deconvolution (default to NULL, the same as typical cellGeometry)
+    # leave as the cellGeometry default of FALSE/"none": it would not make sense
+    # to scale the bulk data to an atlas
+    convert_bulk = convert_bulk,
+    # L2 regularisation of the ridge regression for subclass deconvolution
+    # (default NULL, as in cellGeometry)
     lambda = lambda,
     # below is noted as experimental so we will not use it (typical cellGeometry default)
     cv_lambda = FALSE,
@@ -131,13 +134,13 @@ deconvolve = function(
     # default to TRUE
     verbose = verbose
   )
-  
-  if (!is.null(path) & !dir.exists(path)) {
+
+  if (!is.null(path) && !dir.exists(path)) {
     dir.create(path, recursive = TRUE)
   }
-  
+
   # potentially save the deconvolution results
-  if(maybe_save_rds(
+  if (maybe_save_rds(
     path = path,
     file.name = file.name,
     data = fit
@@ -149,7 +152,7 @@ deconvolve = function(
       data = fit$subclass$output
     )
     # and also a rounded version
-    rounded = load_cell_counts(
+    rounded <- load_cell_counts(
       paste0(
         path, "/", file.name
       )
@@ -161,7 +164,7 @@ deconvolve = function(
     )
   }
   # potentially save the updated markers alongside the deconvolution results
-  if(maybe_save_rds(
+  if (maybe_save_rds(
     path = path,
     file.name = "markers.rds",
     data = updated.markers
@@ -171,8 +174,8 @@ deconvolve = function(
       path = path,
       file.name = "cell_types.yaml",
       data = updated.markers$genemeans_filtered %>%
-        colnames %>%
-        unique
+        colnames() %>%
+        unique()
     )
   }
   # return the result

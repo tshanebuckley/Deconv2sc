@@ -8,22 +8,31 @@ source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE)
 lib_source(c("21_metrics.R", "22_coverage.R", "30_figures.R", "31_collect.R"))
 
 p <- PARAMS
-.kv <- function(x) {                      # "res=path" -> named list of paths
-  if (!length(x)) return(list())
+.kv <- function(x) { # "res=path" -> named list of paths
+  if (!length(x)) {
+    return(list())
+  }
   stats::setNames(as.list(sub("^[^=]+=", "", x)), sub("=.*$", "", x))
 }
 truth <- lapply(.kv(getargs("--truths")), readRDS)
-libs  <- lapply(.kv(getargs("--libs")),   readRDS)
-fits  <- getargs("--fits")
-say("collect: ", p$context, " -- ", length(fits), " fit(s), resolutions ",
-    paste(names(truth), collapse = ", "))
+libs <- lapply(.kv(getargs("--libs")), readRDS)
+fits <- getargs("--fits")
+say(
+  "collect: ", p$context, " -- ", length(fits), " fit(s), resolutions ",
+  paste(names(truth), collapse = ", ")
+)
 
-pooled <- collect_benchmark(fits, truth, out_dir = ".", scoring = p$scoring,
-                            abundance_kind = p$abundance_kind %||% list(),
-                            libs = libs,
-                            compartments = p$compartments, seed = p$scoring$seed %||% 43L)
+pooled <- collect_benchmark(fits, truth,
+  out_dir = ".", scoring = p$scoring,
+  abundance_kind = p$abundance_kind %||% list(),
+  libs = libs,
+  compartments = p$compartments, seed = p$scoring$seed %||% 43L
+)
 # context column on the headline table, for the cross-context summary
-if (!is.null(pooled))
-  readr::write_csv(dplyr::mutate(pooled, context = p$context, .before = 1),
-                   "metrics_pooled_with_context.csv")
+if (!is.null(pooled)) {
+  readr::write_csv(
+    dplyr::mutate(pooled, context = p$context, .before = 1),
+    "metrics_pooled_with_context.csv"
+  )
+}
 say("collect done")

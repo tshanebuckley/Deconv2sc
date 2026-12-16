@@ -13,20 +13,23 @@ kv <- getargs("--files")
 files <- stats::setNames(as.list(sub("^[^=]+=", "", kv)), sub("=.*$", "", kv))
 say("simulation: ", p$context, " / ", p$resolution, " (", length(files), " compartment file(s))")
 
-sim   <- load_simulation_files(files, s$bulk_slot %||% "sim_bulk", s$truth_slot %||% "sim_counts")
-bulk  <- merge_sim_bulk(sim, how = s$merge %||% "sum")
+sim <- load_simulation_files(files, s$bulk_slot %||% "sim_bulk", s$truth_slot %||% "sim_counts")
+bulk <- merge_sim_bulk(sim, how = s$merge %||% "sum")
 truth <- merge_sim_truth(sim)
 k <- intersect(colnames(bulk), colnames(truth))
 if (length(k) < ncol(bulk)) say("simulation: ", ncol(bulk) - length(k), " bulk sample(s) without truth dropped")
-bulk <- bulk[, k, drop = FALSE]; truth <- truth[, k, drop = FALSE]
+bulk <- bulk[, k, drop = FALSE]
+truth <- truth[, k, drop = FALSE]
 
 saveRDS(bulk, "bulk.rds")
 saveRDS(truth, "truth.rds")
 writeLines(rownames(truth), "states.txt")
 saveRDS(NULL, "lib_per_state.rds")
 tag <- function(d) dplyr::mutate(d, context = p$context, resolution = p$resolution, .before = 1)
-write_tsv_out(tag(tibble::tibble(sample = colnames(bulk), kind = "simulation",
-                                 library_size = colSums(bulk),
-                                 n_states_present = colSums(truth > 0))), "bulk_summary.tsv")
+write_tsv_out(tag(tibble::tibble(
+  sample = colnames(bulk), kind = "simulation",
+  library_size = colSums(bulk),
+  n_states_present = colSums(truth > 0)
+)), "bulk_summary.tsv")
 write_tsv_out(tag(truth_spread(truth)), "truth_spread.tsv")
 say("simulation done")

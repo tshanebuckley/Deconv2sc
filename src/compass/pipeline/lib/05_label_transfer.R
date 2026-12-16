@@ -31,7 +31,10 @@
 # ---------------------------------------------------------------------------
 
 .load_projectils <- function() {
-  suppressPackageStartupMessages({ library(Seurat); library(ProjecTILs) })
+  suppressPackageStartupMessages({
+    library(Seurat)
+    library(ProjecTILs)
+  })
 }
 
 #' Fetch an scGate model by path, e.g. c("human","generic","Tcell").
@@ -44,12 +47,18 @@ scgate_model <- function(path, db_dir = NULL) {
   db <- if (!is.null(db_dir)) {
     if (!dir.exists(db_dir)) stop("gate.scgate_db not found: ", db_dir)
     scGate::get_scGateDB(destination = db_dir, force_update = FALSE)
-  } else scGate::get_scGateDB()
+  } else {
+    scGate::get_scGateDB()
+  }
   m <- db
   for (p in path) {
-    if (is.null(m[[p]])) stop("scGate model path '", paste(path, collapse = "/"),
-                              "' not found; available at this level: ",
-                              paste(names(m), collapse = ", "))
+    if (is.null(m[[p]])) {
+      stop(
+        "scGate model path '", paste(path, collapse = "/"),
+        "' not found; available at this level: ",
+        paste(names(m), collapse = ", ")
+      )
+    }
     m <- m[[p]]
   }
   m
@@ -64,17 +73,20 @@ scgate_model <- function(path, db_dir = NULL) {
 build_context_reference <- function(atlas, filters, res_col, opt, gate = list(enabled = TRUE),
                                     assay = "RNA") {
   .load_projectils()
-  md   <- atlas@meta.data
+  md <- atlas@meta.data
   keep <- filter_by_values(md, filters, "atlas") & !is.na(md[[res_col]])
-  st   <- as.character(md[[res_col]])
+  st <- as.character(md[[res_col]])
 
   # per-context minimum
   tb <- table(st[keep])
   minc <- opt$min_cells_per_state %||% 50
   dropped <- names(tb)[tb < minc]
-  if (length(dropped))
-    say(sprintf("reference: %d state(s) below %d cells in this context, left out: %s",
-                length(dropped), minc, paste(dropped, collapse = ", ")))
+  if (length(dropped)) {
+    say(sprintf(
+      "reference: %d state(s) below %d cells in this context, left out: %s",
+      length(dropped), minc, paste(dropped, collapse = ", ")
+    ))
+  }
   keep <- keep & !st %in% dropped
   states <- sort(setdiff(names(tb), dropped))
   if (length(states) < 2) stop("reference: fewer than 2 states left in this context")
@@ -84,31 +96,37 @@ build_context_reference <- function(atlas, filters, res_col, opt, gate = list(en
   counts_all <- get_counts(atlas, assay = assay)
   idx_all <- which(keep)
   lib_per_state <- tapply(Matrix::colSums(counts_all[, idx_all, drop = FALSE]), st[idx_all], mean)
-  rm(counts_all); gc(verbose = FALSE)
+  rm(counts_all)
+  gc(verbose = FALSE)
 
   # cap cells per state for building
   idx <- which(keep)
-  mx  <- opt$max_cells_per_state
+  mx <- opt$max_cells_per_state
   if (!is.null(mx)) {
     set.seed(opt$seed %||% 1234L)
-    idx <- sort(unlist(lapply(split(idx, st[idx]), function(i)
-      if (length(i) > mx) sample(i, mx) else i), use.names = FALSE))
+    idx <- sort(unlist(lapply(split(idx, st[idx]), function(i) {
+      if (length(i) > mx) sample(i, mx) else i
+    }), use.names = FALSE))
   }
-  say(sprintf("reference: %d cells across %d states (%d before capping)",
-              length(idx), length(states), sum(keep)))
+  say(sprintf(
+    "reference: %d cells across %d states (%d before capping)",
+    length(idx), length(states), sum(keep)
+  ))
   ref <- subset(atlas, cells = colnames(atlas)[idx])
   DefaultAssay(ref) <- assay
   ref$functional.cluster.source <- as.character(ref@meta.data[[res_col]])
 
-  nf  <- opt$nfeatures %||% 2000
+  nf <- opt$nfeatures %||% 2000
   ndim <- opt$ndim %||% 40
   integ <- opt$integration %||% "none"
   bcol <- opt$batch_col %||% "batch"
   if (identical(integ, "stacas") && bcol %in% colnames(ref@meta.data) &&
-      dplyr::n_distinct(ref@meta.data[[bcol]]) > 1) {
+    dplyr::n_distinct(ref@meta.data[[bcol]]) > 1) {
     suppressPackageStartupMessages(library(STACAS))
-    say("reference: STACAS integration over '", bcol, "' (",
-        dplyr::n_distinct(ref@meta.data[[bcol]]), " batches)")
+    say(
+      "reference: STACAS integration over '", bcol, "' (",
+      dplyr::n_distinct(ref@meta.data[[bcol]]), " batches)"
+    )
     ref <- NormalizeData(ref, verbose = FALSE)
     obj.list <- SplitObject(ref, split.by = bcol)
     # batches too small to anchor are folded into the largest one
@@ -120,8 +138,10 @@ build_context_reference <- function(atlas, filters, res_col, opt, gate = list(en
       ref@meta.data[[bcol]][ref@meta.data[[bcol]] %in% small] <- big
       obj.list <- SplitObject(ref, split.by = bcol)
     }
-    ref <- STACAS::Run.STACAS(obj.list, dims = 1:ndim, anchor.features = nf,
-                              cell.labels = "functional.cluster.source", verbose = FALSE)
+    ref <- STACAS::Run.STACAS(obj.list,
+      dims = 1:ndim, anchor.features = nf,
+      cell.labels = "functional.cluster.source", verbose = FALSE
+    )
     DefaultAssay(ref) <- "integrated"
     ref_assay <- "integrated"
   } else {
@@ -132,24 +152,34 @@ build_context_reference <- function(atlas, filters, res_col, opt, gate = list(en
     ref_assay <- assay
   }
   ref <- RunPCA(ref, npcs = ndim, verbose = FALSE)
-  ref <- RunUMAP(ref, reduction = "pca", dims = 1:ndim, seed.use = opt$seed %||% 1234L,
-                 verbose = FALSE)
+  ref <- RunUMAP(ref,
+    reduction = "pca", dims = 1:ndim, seed.use = opt$seed %||% 1234L,
+    verbose = FALSE
+  )
 
   ref <- ProjecTILs::make.reference(
     ref = ref, assay = ref_assay, assay.raw = assay,
     atlas.name = "TCM_context", annotation.column = "functional.cluster.source",
     recalculate.umap = isTRUE(opt$recalculate_umap %||% TRUE),
     ndim = ndim, nfeatures = nf, seed = opt$seed %||% 1234L,
-    scGate.model.human = if (isTRUE(gate$enabled %||% TRUE))
-                           scgate_model(gate$scgate_model %||% c("human", "generic", "Tcell"),
-                                        db_dir = gate$scgate_db)
-                         else NULL)
+    scGate.model.human = if (isTRUE(gate$enabled %||% TRUE)) {
+      scgate_model(gate$scgate_model %||% c("human", "generic", "Tcell"),
+        db_dir = gate$scgate_db
+      )
+    } else {
+      NULL
+    }
+  )
 
-  summ <- tibble::tibble(state = names(tb), n_context = as.integer(tb),
-                         in_reference = names(tb) %in% states,
-                         n_reference = as.integer(table(factor(ref$functional.cluster, levels = names(tb)))))
-  list(ref = ref, states = states, dropped = dropped,
-       lib_per_state = lib_per_state, summary = summ)
+  summ <- tibble::tibble(
+    state = names(tb), n_context = as.integer(tb),
+    in_reference = names(tb) %in% states,
+    n_reference = as.integer(table(factor(ref$functional.cluster, levels = names(tb))))
+  )
+  list(
+    ref = ref, states = states, dropped = dropped,
+    lib_per_state = lib_per_state, summary = summ
+  )
 }
 
 #' Project the query and return the per-cell label table.
@@ -160,8 +190,12 @@ project_query <- function(query, ref, opt) {
   .load_projectils()
   po <- opt$projection %||% list()
   gate_on <- isTRUE(opt$gate$enabled %||% TRUE)
-  say("projection: gate ", if (gate_on) paste0("ON (scGate ", paste(opt$gate$scgate_model %||%
-      c("human", "generic", "Tcell"), collapse = "/"), ")") else "OFF -- every cell is eligible for a label")
+  say("projection: gate ", if (gate_on) {
+    paste0("ON (scGate ", paste(opt$gate$scgate_model %||%
+      c("human", "generic", "Tcell"), collapse = "/"), ")")
+  } else {
+    "OFF -- every cell is eligible for a label"
+  })
   thr <- opt$keep$min_confidence %||% 0.5
   DefaultAssay(query) <- "RNA"
 
@@ -175,23 +209,31 @@ project_query <- function(query, ref, opt) {
   }
 
   proj <- ProjecTILs::Run.ProjecTILs(
-    query, ref = ref,
-    filter.cells   = gate_on,
-    split.by       = if (split) ".sample" else NULL,
-    k              = po$k %||% 5,
+    query,
+    ref = ref,
+    filter.cells = gate_on,
+    split.by = if (split) ".sample" else NULL,
+    k = po$k %||% 5,
     min.confidence = po$min_confidence %||% 0.2,
-    ncores         = po$ncores %||% 1)
+    ncores = po$ncores %||% 1
+  )
 
   lab <- tibble::tibble(cell = colnames(query), sample = as.character(query$.sample))
-  got <- tibble::tibble(cell  = colnames(proj),
-                        label = as.character(proj$functional.cluster),
-                        conf  = as.numeric(proj$functional.cluster.conf))
+  got <- tibble::tibble(
+    cell = colnames(proj),
+    label = as.character(proj$functional.cluster),
+    conf = as.numeric(proj$functional.cluster.conf)
+  )
   lab <- dplyr::left_join(lab, got, by = "cell") |>
-    dplyr::mutate(gate_pass = .data$cell %in% got$cell,
-                  kept = .data$gate_pass & !is.na(.data$label) &
-                         !is.na(.data$conf) & .data$conf >= thr)
-  say(sprintf("projection: %d cells -> %d passed the gate -> %d labelled -> %d kept (conf >= %.2f)",
-              nrow(lab), sum(lab$gate_pass), sum(!is.na(lab$label)), sum(lab$kept), thr))
+    dplyr::mutate(
+      gate_pass = .data$cell %in% got$cell,
+      kept = .data$gate_pass & !is.na(.data$label) &
+        !is.na(.data$conf) & .data$conf >= thr
+    )
+  say(sprintf(
+    "projection: %d cells -> %d passed the gate -> %d labelled -> %d kept (conf >= %.2f)",
+    nrow(lab), sum(lab$gate_pass), sum(!is.na(lab$label)), sum(lab$kept), thr
+  ))
   lab
 }
 
@@ -199,11 +241,14 @@ project_query <- function(query, ref, opt) {
 label_summary <- function(lab) {
   lab |>
     dplyr::group_by(.data$sample) |>
-    dplyr::summarise(n_cells = dplyr::n(),
-                     n_gate_pass = sum(.data$gate_pass),
-                     n_labelled = sum(!is.na(.data$label)),
-                     n_kept = sum(.data$kept),
-                     frac_kept_of_gated = ifelse(.data$n_gate_pass > 0,
-                                                  .data$n_kept / .data$n_gate_pass, NA_real_),
-                     .groups = "drop")
+    dplyr::summarise(
+      n_cells = dplyr::n(),
+      n_gate_pass = sum(.data$gate_pass),
+      n_labelled = sum(!is.na(.data$label)),
+      n_kept = sum(.data$kept),
+      frac_kept_of_gated = ifelse(.data$n_gate_pass > 0,
+        .data$n_kept / .data$n_gate_pass, NA_real_
+      ),
+      .groups = "drop"
+    )
 }

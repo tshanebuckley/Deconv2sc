@@ -14,7 +14,8 @@ say("query: ", p$context, " (source: ", src, ")")
 out <- switch(src,
   curated_atlas = query_curated_atlas(p$query, cache_dir = p$cache_dir),
   file          = query_from_file(p$query, getarg("--file")),
-  stop("query: unknown source '", src, "'"))
+  stop("query: unknown source '", src, "'")
+)
 saveRDS(out$object, "query.rds")
 write_tsv_out(dplyr::mutate(out$summary, context = p$context, .before = 1), "query_summary.tsv")
 say("query done")

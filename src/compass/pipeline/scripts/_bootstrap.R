@@ -11,16 +11,26 @@
 .args <- commandArgs(trailingOnly = TRUE)
 getarg <- function(flag, default = NULL) {
   i <- which(.args == flag)
-  if (!length(i)) return(default)
-  if (i[1] == length(.args) || startsWith(.args[i[1] + 1], "--")) return(TRUE)
+  if (!length(i)) {
+    return(default)
+  }
+  if (i[1] == length(.args) || startsWith(.args[i[1] + 1], "--")) {
+    return(TRUE)
+  }
   .args[i[1] + 1]
 }
 #' All values following a flag, up to the next --flag (for file lists).
 getargs <- function(flag) {
   i <- which(.args == flag)
-  if (!length(i)) return(character(0))
-  j <- i[1] + 1; out <- character(0)
-  while (j <= length(.args) && !startsWith(.args[j], "--")) { out <- c(out, .args[j]); j <- j + 1 }
+  if (!length(i)) {
+    return(character(0))
+  }
+  j <- i[1] + 1
+  out <- character(0)
+  while (j <= length(.args) && !startsWith(.args[j], "--")) {
+    out <- c(out, .args[j])
+    j <- j + 1
+  }
   out
 }
 

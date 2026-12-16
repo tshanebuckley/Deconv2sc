@@ -6,23 +6,31 @@
 #                         with the single-cell truth overlaid
 #   fig_scatter.png       estimate vs truth, one panel per method
 # ---------------------------------------------------------------------------
-suppressPackageStartupMessages({ library(ggplot2); library(scales) })
+suppressPackageStartupMessages({
+  library(ggplot2)
+  library(scales)
+})
 
 METHOD_ORDER <- c("MuSiC", "NNLS", "Bisque", "CIBERSORTx", "BayesPrism", "COMPASS")
 
 theme_bench <- function(base_size = 11) {
   theme_bw(base_size = base_size) +
-    theme(panel.grid.major.x = element_blank(),
-          panel.grid.minor   = element_blank(),
-          strip.background   = element_rect(fill = "grey92", colour = NA),
-          strip.text         = element_text(face = "bold"),
-          axis.text.x        = element_text(angle = 30, hjust = 1),
-          legend.position    = "top")
+    theme(
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor = element_blank(),
+      strip.background = element_rect(fill = "grey92", colour = NA),
+      strip.text = element_text(face = "bold"),
+      axis.text.x = element_text(angle = 30, hjust = 1),
+      legend.position = "top"
+    )
 }
 
-.order_methods <- function(x)
-  factor(x, levels = c(intersect(METHOD_ORDER, unique(x)),
-                       setdiff(unique(x), METHOD_ORDER)))
+.order_methods <- function(x) {
+  factor(x, levels = c(
+    intersect(METHOD_ORDER, unique(x)),
+    setdiff(unique(x), METHOD_ORDER)
+  ))
+}
 
 #' R^2 and RMSE per method.
 #'
@@ -73,10 +81,12 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
   # treat the CI columns as optional so the figure renders while other methods
   # are still queued.
   need <- c("method", "resolution", "r2", "rmse")
-  if (!all(need %in% names(pooled)))
+  if (!all(need %in% names(pooled))) {
     stop("plot_metrics_bars(): missing ", paste(setdiff(need, names(pooled)), collapse = ", "))
-  for (cc in c("r2_lo", "r2_hi", "rmse_lo", "rmse_hi"))
+  }
+  for (cc in c("r2_lo", "r2_hi", "rmse_lo", "rmse_hi")) {
     if (!cc %in% names(pooled)) pooled[[cc]] <- NA_real_
+  }
 
   has_lin <- "lineage" %in% names(pooled)
   if (!has_lin) pooled$lineage <- "All"
@@ -86,36 +96,50 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
   d <- pooled |>
     dplyr::filter(is.finite(.data$r2) | is.finite(.data$rmse)) |>
     dplyr::select(dplyr::all_of(c(need, "lineage", "r2_lo", "r2_hi", "rmse_lo", "rmse_hi"))) |>
-    dplyr::mutate(panel = if (dplyr::n_distinct(.data$resolution) > 1L)
-                            paste(.data$resolution, .data$lineage) else .data$lineage,
-                  # grouped by resolution, then the pooled "All" panel before
-                  # the lineages: depth1 All, depth1 CD4, depth1 CD8, depth2 All ...
-                  .ord = order(.data$resolution, .data$lineage != "All", .data$lineage),
-                  panel = factor(.data$panel, levels = unique(.data$panel[.data$.ord]))) |>
+    dplyr::mutate(
+      panel = if (dplyr::n_distinct(.data$resolution) > 1L) {
+        paste(.data$resolution, .data$lineage)
+      } else {
+        .data$lineage
+      },
+      # grouped by resolution, then the pooled "All" panel before
+      # the lineages: depth1 All, depth1 CD4, depth1 CD8, depth2 All ...
+      .ord = order(.data$resolution, .data$lineage != "All", .data$lineage),
+      panel = factor(.data$panel, levels = unique(.data$panel[.data$.ord]))
+    ) |>
     dplyr::select(-".ord")
-  if (!nrow(d)) { say("figure: no scored methods yet -- nothing to plot"); return(invisible(NULL)) }
+  if (!nrow(d)) {
+    say("figure: no scored methods yet -- nothing to plot")
+    return(invisible(NULL))
+  }
 
   n_ci <- sum(is.finite(d$r2_lo))
-  say(sprintf("figure: %d method(s) x %d resolution(s); %d with a propagated CI",
-              dplyr::n_distinct(d$method), dplyr::n_distinct(d$resolution), n_ci))
+  say(sprintf(
+    "figure: %d method(s) x %d resolution(s); %d with a propagated CI",
+    dplyr::n_distinct(d$method), dplyr::n_distinct(d$resolution), n_ci
+  ))
 
   d <- d |>
     tidyr::pivot_longer(c("r2", "rmse"), names_to = "metric", values_to = "value") |>
     dplyr::mutate(
       # R^2 degrades downward, RMSE upward -- keep only the degraded bound and
       # draw from the bar to it (see header on ci_style)
-      lo = dplyr::if_else(.data$metric == "r2", .data$r2_lo,  .data$value),
-      hi = dplyr::if_else(.data$metric == "r2", .data$value,  .data$rmse_hi),
+      lo = dplyr::if_else(.data$metric == "r2", .data$r2_lo, .data$value),
+      hi = dplyr::if_else(.data$metric == "r2", .data$value, .data$rmse_hi),
       method = .order_methods(.data$method),
-      metric = factor(.data$metric, levels = c("r2", "rmse"),
-                      labels = c("R^2", "RMSE"))) |>
+      metric = factor(.data$metric,
+        levels = c("r2", "rmse"),
+        labels = c("R^2", "RMSE")
+      )
+    ) |>
     dplyr::filter(is.finite(.data$value))
 
   if (identical(ci_style, "interval")) {
     d$lo <- dplyr::if_else(d$metric == levels(d$metric)[1], d$r2_lo, d$rmse_lo)
     d$hi <- dplyr::if_else(d$metric == levels(d$metric)[1], d$r2_hi, d$rmse_hi)
   } else if (identical(ci_style, "none")) {
-    d$lo <- NA_real_; d$hi <- NA_real_
+    d$lo <- NA_real_
+    d$hi <- NA_real_
   }
 
   p <- ggplot(d, aes(x = .data$method, y = .data$value, fill = .data$method)) +
@@ -123,24 +147,35 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
     # linerange, not errorbar: a cap at the bar end would imply a two-sided
     # interval, which this is not
     geom_linerange(aes(ymin = .data$lo, ymax = .data$hi),
-                   linewidth = 0.5, colour = "grey15", na.rm = TRUE) +
-    geom_segment(aes(x = as.numeric(.data$method) - 0.11,
-                     xend = as.numeric(.data$method) + 0.11,
-                     y = dplyr::if_else(.data$metric == levels(.data$metric)[1],
-                                        .data$lo, .data$hi),
-                     yend = dplyr::if_else(.data$metric == levels(.data$metric)[1],
-                                           .data$lo, .data$hi)),
-                 linewidth = 0.5, colour = "grey15", na.rm = TRUE, inherit.aes = FALSE) +
+      linewidth = 0.5, colour = "grey15", na.rm = TRUE
+    ) +
+    geom_segment(
+      aes(
+        x = as.numeric(.data$method) - 0.11,
+        xend = as.numeric(.data$method) + 0.11,
+        y = dplyr::if_else(.data$metric == levels(.data$metric)[1],
+          .data$lo, .data$hi
+        ),
+        yend = dplyr::if_else(.data$metric == levels(.data$metric)[1],
+          .data$lo, .data$hi
+        )
+      ),
+      linewidth = 0.5, colour = "grey15", na.rm = TRUE, inherit.aes = FALSE
+    ) +
     geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-    facet_grid(metric ~ panel, scales = "free", space = "free_x",
-               labeller = labeller(metric = label_parsed)) +
+    facet_grid(metric ~ panel,
+      scales = "free", space = "free_x",
+      labeller = labeller(metric = label_parsed)
+    ) +
     scale_fill_brewer(palette = "Set2", drop = TRUE) +
     # No subtitle by request. R^2 is 1 - SS_res/SS_tot and RMSE is in percentage
     # points; whiskers are the score interval propagated from cellGeometry se()
     # for the methods that report one. State that in the figure caption, since
     # the plot no longer carries it.
-    labs(x = NULL, y = NULL,
-         title = "Deconvolution accuracy against single-cell cell-type proportions") +
+    labs(
+      x = NULL, y = NULL,
+      title = "Deconvolution accuracy against single-cell cell-type proportions"
+    ) +
     theme_bench()
 
   if (is.null(width)) width <- 3 + 2.6 * dplyr::n_distinct(d$panel)
@@ -160,14 +195,15 @@ plot_metrics_bars <- function(pooled, level = 0.95, split_by_lineage = FALSE,
 plot_compass_se <- function(se_tbl, bars = "ci", level = 0.95, file = NULL,
                             width = 9, height = 6, dpi = 300) {
   have_ci <- all(c("mean_lower", "mean_upper") %in% names(se_tbl)) &&
-             any(is.finite(se_tbl$mean_lower))
+    any(is.finite(se_tbl$mean_lower))
   if (identical(bars, "ci") && !have_ci) {
     say("figure: no confint bounds in the table -- falling back to +/- 1 SE")
     bars <- "se"
   }
 
-  if (!"lineage" %in% names(se_tbl))
+  if (!"lineage" %in% names(se_tbl)) {
     se_tbl$lineage <- state_lineage(se_tbl$state)
+  }
   multi_res <- "resolution" %in% names(se_tbl) && dplyr::n_distinct(se_tbl$resolution) > 1L
   se_tbl$panel <- if (multi_res) paste(se_tbl$resolution, se_tbl$lineage) else se_tbl$lineage
   # height follows the longest panel so state labels never overlap
@@ -175,34 +211,50 @@ plot_compass_se <- function(se_tbl, bars = "ci", level = 0.95, file = NULL,
   height <- max(height, 1.6 + 0.24 * n_rows * ceiling(dplyr::n_distinct(se_tbl$panel) / 2))
 
   d <- se_tbl |>
-    dplyr::mutate(state = tidytext_reorder(.data$state, .data$mean_truth, .data$panel),
-                  lo = if (identical(bars, "ci")) pmax(.data$mean_lower, 0)
-                       else pmax(.data$mean_est - .data$mean_se, 0),
-                  hi = if (identical(bars, "ci")) .data$mean_upper
-                       else .data$mean_est + .data$mean_se)
+    dplyr::mutate(
+      state = tidytext_reorder(.data$state, .data$mean_truth, .data$panel),
+      lo = if (identical(bars, "ci")) {
+        pmax(.data$mean_lower, 0)
+      } else {
+        pmax(.data$mean_est - .data$mean_se, 0)
+      },
+      hi = if (identical(bars, "ci")) {
+        .data$mean_upper
+      } else {
+        .data$mean_est + .data$mean_se
+      }
+    )
 
-  sub <- if (identical(bars, "ci"))
+  sub <- if (identical(bars, "ci")) {
     sprintf("bars = mean %.0f%% confint() interval; diamonds = single-cell truth", 100 * level)
-  else
+  } else {
     "bars = mean estimate +/- 1 se(); diamonds = single-cell truth"
+  }
 
   p <- ggplot(d, aes(x = .data$state)) +
-    geom_col(aes(y = .data$mean_est), fill = "#4C72B0", colour = "grey20",
-             linewidth = 0.25, width = 0.7) +
+    geom_col(aes(y = .data$mean_est),
+      fill = "#4C72B0", colour = "grey20",
+      linewidth = 0.25, width = 0.7
+    ) +
     scale_x_discrete(labels = function(x) sub("___.*$", "", x)) +
     geom_errorbar(aes(ymin = .data$lo, ymax = .data$hi),
-                  width = 0.25, linewidth = 0.4, colour = "grey15", na.rm = TRUE) +
+      width = 0.25, linewidth = 0.4, colour = "grey15", na.rm = TRUE
+    ) +
     geom_point(aes(y = .data$mean_truth, shape = "single-cell truth"),
-               colour = "firebrick", size = 2.1) +
+      colour = "firebrick", size = 2.1
+    ) +
     coord_flip() +
     # free_y so each lineage shows only its own states; 26 in one column is
     # unreadable and the CD4/CD8 split is the natural grouping anyway
-    facet_wrap(~ panel, scales = "free_y", ncol = 2) +
+    facet_wrap(~panel, scales = "free_y", ncol = 2) +
     scale_shape_manual(values = c("single-cell truth" = 18), name = NULL) +
-    labs(x = NULL, y = "cell-type proportion (%)",
-         title = "COMPASS estimates with cellGeometry uncertainty",
-         subtitle = sub) +
-    theme_bench() + theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+    labs(
+      x = NULL, y = "cell-type proportion (%)",
+      title = "COMPASS estimates with cellGeometry uncertainty",
+      subtitle = sub
+    ) +
+    theme_bench() +
+    theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
 
   .save(p, file, width, height, dpi)
 }
@@ -213,12 +265,15 @@ plot_scatter <- function(tidy_tbl, file = NULL, width = 9, height = 6, dpi = 300
   p <- ggplot(d, aes(x = .data$obs, y = .data$pred)) +
     geom_abline(slope = 1, intercept = 0, linetype = 2, colour = "grey50") +
     geom_point(aes(colour = .data$resolution), alpha = 0.55, size = 1.2) +
-    facet_wrap(~ method) +
+    facet_wrap(~method) +
     scale_colour_brewer(palette = "Dark2", name = NULL) +
-    labs(x = "single-cell proportion (%)", y = "deconvolution estimate (%)",
-         title = "Estimated vs true cell-type proportions",
-         subtitle = "dashed line is y = x; points are state x sample") +
-    theme_bench() + theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+    labs(
+      x = "single-cell proportion (%)", y = "deconvolution estimate (%)",
+      title = "Estimated vs true cell-type proportions",
+      subtitle = "dashed line is y = x; points are state x sample"
+    ) +
+    theme_bench() +
+    theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
 
   .save(p, file, width, height, dpi)
 }
