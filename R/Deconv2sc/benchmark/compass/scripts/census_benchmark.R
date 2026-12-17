@@ -188,11 +188,12 @@ parent_state <- function(x) sub("\\.[0-9]+$", "", x) # depth2 "CD4_c0_Tcm.3" -> 
 
 #' ProjecTILs labels for one cancer's CELLxGENE cells, at depth2, on the
 #' cancer's TCM context (primary + metastatic tumour tissue).
-label_cancer <- function(atlas, cancer, pull_dir, out_dir, lt_opt, res_col = "resolution_depth2") {
+#' sample_col: query column whose groups are projected separately ("donor_id" or "dataset_id").
+label_cancer <- function(atlas, cancer, pull_dir, out_dir, lt_opt, res_col = "resolution_depth2", sample_col = "donor_id") {
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   ctx <- build_context_reference(atlas, context_filter(cancer), res_col, lt_opt$reference, gate = lt_opt$gate)
   q <- readRDS(file.path(pull_dir, paste0(cancer, "_census.rds")))
-  q$.sample <- as.character(q$donor_id)
+  q$.sample <- as.character(q[[sample_col, drop = TRUE]]) # ProjecTILs aligns each .sample to the reference separately
   lab <- project_query(q, ctx$ref, lt_opt) |>
     mutate(
       cancer = cancer, depth2 = label, depth1 = parent_state(label),
