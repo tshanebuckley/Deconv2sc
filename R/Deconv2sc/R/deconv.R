@@ -75,11 +75,9 @@ deconvolve <- function(
     )
   )
 
-  # update the markers to confirm matching to the current bulk dataset
-  updated.markers <- cellGeometry::updateMarkers(
-    object = cell.markers,
-    bulkdata = bulk.data
-  )
+  # update the markers to confirm matching to the current bulk dataset,
+  # keeping the signature's own gene set (see sync_markers_to_bulk())
+  updated.markers <- sync_markers_to_bulk(cell.markers, bulk.data)
 
   missing_genes <- setdiff(
     unlist(updated.markers$geneset),
@@ -182,4 +180,29 @@ deconvolve <- function(
   return(
     fit
   )
+}
+
+
+#' Restrict a cellMarkers object's gene set to the genes present in a bulk matrix
+#'
+#' cellGeometry::updateMarkers(object, bulkdata = ...) reselects the marker
+#' genes from scratch (its own top genes per subclass), which silently discards
+#' a gene set chosen afterwards, e.g. by marker_pipeline()/apply_marker_set().
+#' This keeps exactly the object's current gene set, minus genes absent from
+#' the bulk, so a trimmed signature reaches deconvolute() as built.
+#' @param mk 'cellMarkers' object
+#' @param bulk bulk matrix with gene symbols as row names
+#' @returns the updated 'cellMarkers' object
+sync_markers_to_bulk <- function(mk, bulk) {
+  keep <- intersect(unique(unlist(mk$geneset)), rownames(bulk))
+  if (!length(keep)) stop("no signature gene is present in the bulk data")
+  out <- cellGeometry::updateMarkers(mk,
+    add_gene = keep, verbose = FALSE,
+    remove_gene = setdiff(rownames(mk$genemeans), keep)
+  )
+  stopifnot(
+    "sync_markers_to_bulk() did not keep the signature's gene set" =
+      setequal(unique(unlist(out$geneset)), keep)
+  )
+  out
 }
