@@ -193,10 +193,11 @@ tree_cancer <- function(atlas, cancer, pull_dir, out_dir, lt_opt, method_opt, sc
   ld <- file.path(out_dir, "label"); pd <- file.path(out_dir, "pseudobulk"); fd <- file.path(out_dir, "fit")
   tryCatch(label_cancer(atlas, cancer, pull_dir, ld, lt_opt, res_col = "tree_label", sample_col = sample_col),
     error = function(e) {   # STACAS can find no anchors between TCM batches at fine states
-      if (!grepl("anchors", conditionMessage(e))) stop(e)
+      # STACAS can fail at fine states: no anchors, or an Rcpp error inside its integration
+      if (identical(lt_opt$reference$integration, "none")) stop(e)   # nothing left to fall back to
       message("reference integration failed (", conditionMessage(e), "); retrying without integration")
       lt2 <- lt_opt; lt2$reference$integration <- "none"
-      writeLines("reference built without batch integration (STACAS found no anchors)", file.path(out_dir, "NOTE_integration.txt"))
+      writeLines(paste("reference built without batch integration:", conditionMessage(e)), file.path(out_dir, "NOTE_integration.txt"))
       label_cancer(atlas, cancer, pull_dir, ld, lt2, res_col = "tree_label", sample_col = sample_col)
     })
   pseudobulk_cancer(cancer, pull_dir, ld, pd)
