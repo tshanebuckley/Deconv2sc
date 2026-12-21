@@ -433,8 +433,12 @@ def study_run(
     resume: bool = typer.Option(True, help="reuse cached results (-resume)"),
     stub: bool = typer.Option(False, help="wiring test: run the stub blocks only"),
     dry_run: bool = typer.Option(False, help="write study.json/config and print the command only"),
+    here: bool = typer.Option(False, help="run Nextflow in this shell instead of a Slurm head job"),
 ) -> None:
-    """Run a study's tests, cached task by task; outputs under <out_dir>/<name>/tests/<test id>/."""
+    """Run a study's tests, cached task by task; outputs under <out_dir>/<name>/tests/<test id>/.
+
+    With a slurm profile and slurm.head.submit (the default), Nextflow itself runs as a
+    Slurm job (execution.yml slurm.head), so nothing has to stay open on the login node."""
     from .study.run import command as study_command
     from .study.run import prepare as study_prepare
 
@@ -448,6 +452,26 @@ def study_run(
     launch_dir = st.run_dir / ".compass"
     for c in st.execution.caches.values():
         Path(c).mkdir(parents=True, exist_ok=True)
+    if "slurm" in prof and not stub and not here and st.execution.head()["submit"]:
+        from .study.run import head_script
+
+        launch_dir.mkdir(parents=True, exist_ok=True)
+        sb = head_script(st, launch_dir, study, only, profile, resume)
+        typer.echo(f"[compass] head job script: {sb}")
+        if dry_run:
+            typer.echo(sb.read_text())
+            raise typer.Exit(0)
+        if not shutil.which("sbatch"):
+            _fail("sbatch not found: run on a Slurm login node, or pass --here to run Nextflow in this shell")
+        r = subprocess.run(["sbatch", "--parsable", str(sb)], cwd=launch_dir, capture_output=True, text=True)
+        if r.returncode:
+            _fail(f"sbatch failed: {r.stderr.strip()}")
+        jid = r.stdout.strip().split(";")[0]
+        typer.echo(f"[compass] submitted Nextflow head job {jid}\n"
+                   f"  log:      {launch_dir / ('head-' + jid + '.out')}\n"
+                   f"  progress: {launch_dir / 'trace.tsv'} (one line per finished task)\n"
+                   f"  check:    squeue -j {jid}      stop: scancel {jid}")
+        raise typer.Exit(0)
     pj, cfg = study_prepare(st, launch_dir)
     cmd = study_command(st, pj, cfg, prof, resume=resume, stub=stub)
     raise typer.Exit(launch(cmd, launch_dir, dry_run))

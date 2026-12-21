@@ -8,6 +8,8 @@ Rules (the same as the rest of compass):
 
 from __future__ import annotations
 
+import re
+
 import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +58,42 @@ class StudyExecution:
             "cluster_options": " ".join(opts),
             "gpu": bool(r.get("gres")),
         }
+
+
+    def head(self) -> dict:
+        """Nextflow's controlling job: slurm.head over the account/cluster/partition/qos
+        keys of slurm.defaults. -> {"submit": bool, "sbatch": [flags]}"""
+        s = self.slurm
+        d = s.get("defaults") or {}
+        h = {k: d[k] for k in ("account", "clusters", "partition", "qos", "constraint") if d.get(k)}
+        h = deep_merge(h, s.get("head") or {})
+        flags = []
+        for key, flag in (("account", "--account"), ("clusters", "--clusters"), ("partition", "--partition"),
+                          ("qos", "--qos"), ("constraint", "--constraint")):
+            if h.get(key):
+                flags.append(f"{flag}={h[key]}")
+        flags.append(f"--cpus-per-task={int(h.get('cpus', 1))}")
+        flags.append(f"--mem={_slurm_mem(h.get('memory', '4 GB'))}")
+        flags.append(f"--time={_slurm_time(h.get('time', '3d'))}")
+        if h.get("extra"):
+            flags.append(str(h["extra"]))
+        return {"submit": bool(h.get("submit", True)), "sbatch": flags}
+
+
+def _slurm_mem(v) -> str:
+    """'4 GB' / '500 MB' / '4G' -> sbatch --mem value."""
+    m = re.fullmatch(r"\s*(\d+)\s*([KMGT])?B?\s*", str(v), re.I)
+    return f"{m.group(1)}{(m.group(2) or 'M').upper()}" if m else str(v)
+
+
+def _slurm_time(v) -> str:
+    """'72h' / '3d' / '90m' (as the other time keys) or sbatch's D-HH:MM:SS -> sbatch --time value."""
+    m = re.fullmatch(r"\s*(\d+)\s*([dhm])\s*", str(v), re.I)
+    if not m:
+        return str(v)
+    n, u = int(m.group(1)), m.group(2).lower()
+    mins = n * {"d": 1440, "h": 60, "m": 1}[u]
+    return f"{mins // 1440}-{mins % 1440 // 60:02d}:{mins % 60:02d}:00"
 
 
 def load_study_execution(path: Path) -> StudyExecution:

@@ -250,6 +250,10 @@ cellGeometry over `reference_draws` independent reference draws, other methods o
 external truth table), `sampling` (real atlas cells per unit in naive, deconvolved, bulk-weighted and
 true proportions), `generative` (scSemiProfiler, Bulk2Space through OmicVerse, on the `gen` image with a GPU).
 
+**Where Nextflow runs.** With a `slurm` profile, `compass study run` writes `head.sbatch` from
+execution.yml's `slurm.head` block and submits it; that job runs Nextflow, which submits every task.
+`--here` runs Nextflow in the current shell instead (local runs, debugging); `--dry-run` prints the script.
+
 **Pipeline.** `src/compass/pipeline/study.nf`: PREPARE (one plain-file bundle per dataset) → UNIT
 (per test and held-out unit) → DERIVE (tests built on another test) → UNIT2 (per unit, after DERIVE)
 → SCORE. Each task gets its settings as JSON plus a hash of its code, so `-resume` reruns only what changed.

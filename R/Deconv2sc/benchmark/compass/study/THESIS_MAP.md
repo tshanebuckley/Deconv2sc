@@ -5,6 +5,10 @@ Every command runs from this folder (`R/Deconv2sc/benchmark/compass/study/`) aft
 on (its `from:`), and cached tasks are reused, so the commands can be run in any order.
 Outputs land in `results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
 
+Each command submits Nextflow itself as a small Slurm job (`slurm.head` in execution.yml) and
+returns at once with its job id, log file and `squeue`/`scancel` commands; nothing has to stay
+open on the login node. Progress is in `results/thesis/.compass/trace.tsv` and the head job's log.
+
 Each scored test writes `scores.csv` (one row per unit and setting), `medians.csv`,
 `tests.csv` (paired Wilcoxon, BH-adjusted), `figure.png` and `summary.md`;
 per-unit outputs are under `units/<unit>/`.

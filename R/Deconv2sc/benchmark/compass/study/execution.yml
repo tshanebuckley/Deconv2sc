@@ -71,6 +71,15 @@ slurm:
   tests:
     heldout_deconv: {cpus: 4, memory: "64 GB", time: "24h"}   # BayesPrism is the slow one
     sampling:       {cpus: 2, memory: "48 GB", time: "4h"}
+  # Nextflow's controlling ("head") job. `compass study run` submits it with sbatch and it
+  # submits every task, so nothing stays open on the login node. account, clusters,
+  # partition, qos and constraint come from `defaults` unless set here.
+  head:
+    submit: true          # false = run Nextflow in the shell that ran the command
+    cpus: 1               # Nextflow itself needs little
+    memory: "4 GB"
+    time: "6d"            # must outlast the whole study; keep within the partition's limit (e.g. "6d", "72h")
+    # partition: "htc"    # e.g. a long-running partition, if CRC has one
   steps:
     prepare: {cpus: 2, memory: "96 GB", time: "4h"}
     score:   {cpus: 1, memory: "32 GB", time: "2h"}
