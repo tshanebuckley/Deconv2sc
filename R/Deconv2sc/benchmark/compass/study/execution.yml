@@ -1,0 +1,77 @@
+# ===========================================================================
+#  execution.yml -- where and how `compass study run` runs (Pitt CRC)
+#
+#  Every setting lives here: no environment variables are read, and none
+#  need to be set in your shell. PATHS: absolute as written, or relative to
+#  THIS file. `compass study validate <study.yml>` prints what each test
+#  resolves to.
+# ===========================================================================
+
+# Nextflow profiles, from src/compass/pipeline/nextflow.config:
+#   [slurm, singularity]  submit to Slurm, run inside the containers below (CRC)
+#   [local, none]         run on this machine with host R / Python (testing)
+profile: [slurm, singularity]
+
+# Container per task label. "r" runs every R step; "gen" runs scSemiProfiler
+# and Bulk2Space. Either a registry address (pulled and cached by Apptainer)
+# or a .sif file you pulled yourself:
+#   apptainer pull compass-r.sif   docker://ghcr.io/tshanebuckley/compass-r:<version>
+#   apptainer pull compass-gen.sif docker://ghcr.io/tshanebuckley/compass-gen:<version>
+containers:
+  r:   "docker://ghcr.io/tshanebuckley/compass-r:0.2.0"
+  gen: "docker://ghcr.io/tshanebuckley/compass-gen:0.2.0"
+
+apptainer:
+  cache_dir: "cache/apptainer"     # where pulled images are kept
+  binds: ["/ix/hpark/bulk2SC"]     # extra host folders the tasks must see (data, results)
+  run_options: ""                  # anything else for `apptainer exec`
+  gpu_options: "--nv"              # added for tasks that request a GPU
+
+# Host programs, used only when the profile has no container (e.g. [local, none])
+host:
+  r:   {command: "Rscript", setup: [], lib: null}   # setup: shell lines run first; lib: extra R library
+  gen: {command: "python",  setup: [], lib: null}
+
+# Folders tools would otherwise take from environment variables; the tasks get
+# them from here (ExperimentHub, temporary files).
+caches:
+  experimenthub: "cache/experimenthub"
+  tmp: "cache/tmp"
+
+nextflow:
+  work_dir: "work"                 # task folders and the -resume cache
+  publish_mode: "copy"
+  queue_size: 50                   # most Slurm jobs queued at once
+  poll_interval: "1 min"
+
+# Slurm. Each task's options = defaults, then labels.<label>, then
+# tests.<test type>, then steps.<step> (later wins). Keys:
+#   account     -A / --account
+#   clusters    --clusters (CRC: smp, htc, mpi, gpu)
+#   partition   --partition
+#   qos, constraint, gres   the matching sbatch options (gres "gpu:1" asks for one GPU)
+#   cpus, memory, time      per task
+#   extra       any other sbatch flags, written as on the command line
+slurm:
+  defaults:
+    account: "hpark"
+    clusters: "htc"
+    partition: "htc"
+    cpus: 2
+    memory: "32 GB"
+    time: "4h"
+  labels:
+    gen:
+      clusters: "gpu"
+      partition: "a100"
+      gres: "gpu:1"
+      cpus: 8
+      memory: "64 GB"
+      time: "12h"
+  tests:
+    heldout_deconv: {cpus: 4, memory: "64 GB", time: "24h"}   # BayesPrism is the slow one
+    sampling:       {cpus: 2, memory: "48 GB", time: "4h"}
+  steps:
+    prepare: {cpus: 2, memory: "96 GB", time: "4h"}
+    score:   {cpus: 1, memory: "32 GB", time: "2h"}
+    derive:  {cpus: 1, memory: "16 GB", time: "1h"}

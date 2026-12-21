@@ -1,0 +1,202 @@
+"""generative test, one held-out unit: generate its cells from its bulk.
+
+  python run_gen.py --params params.json --bundle bundle --unit U --upstream dir --out dir
+
+Reference = real cells of every other unit (states at params.level), at most
+`reference_max_per_state` per state. Each tool writes, under <out>/<tool>/:
+  matrix.mtx.gz  generated cells x genes (non-negative expression, library-size scale)
+  genes.txt, obs.tsv (cell, state), log.json
+The score step (study_score.R) compares them with the unit's real cells.
+
+scsemiprofiler  one representative: the other unit nearest the target in
+                scSemiProfiler's processed-bulk PCA (its own selection rule with
+                the other units as the cohort); tutorial preprocessing; tgtinfer.
+bulk2space      OmicVerse's Bulk2Single (the published Bulk2Space method).
+
+Nothing is read from environment variables; the device is "cuda" when a GPU is
+visible to the task, else "cpu".
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import scipy.io
+import scipy.sparse as sp
+
+
+def read_bundle(d: Path):
+    X = scipy.io.mmread(gzip.open(d / "counts.mtx.gz")).tocsc().T.tocsr()  # cells x genes
+    genes = np.array((d / "genes.txt").read_text().split())
+    cells = np.array((d / "cells.txt").read_text().split())
+    meta = pd.read_csv(d / "meta.tsv", sep="\t", dtype=str).set_index("cell").loc[cells]
+    bs = pd.read_csv(d / "bulk_samples.tsv", sep="\t", dtype=str)
+    return X, genes, cells, meta, bs
+
+
+def bulk_means(d: Path, bs: pd.DataFrame, kind: str) -> pd.DataFrame:
+    b = pd.read_csv(d / "bulk" / f"{kind}.tsv", sep="\t", index_col=0)
+    k = bs[bs.kind == kind]
+    return pd.DataFrame({u: b[k.sample[k.unit == u].tolist()].mean(axis=1) for u in sorted(k.unit.unique())})
+
+
+def write_out(dirp: Path, M, genes, states, log: dict):
+    dirp.mkdir(parents=True, exist_ok=True)
+    with gzip.open(dirp / "matrix.mtx.gz", "wb") as fh:
+        scipy.io.mmwrite(fh, sp.csr_matrix(np.clip(np.asarray(M, dtype=np.float32), 0, None)))
+    (dirp / "genes.txt").write_text("\n".join(map(str, genes)) + "\n")
+    pd.DataFrame({"cell": [f"g{i}" for i in range(len(states))], "state": states}).to_csv(dirp / "obs.tsv", sep="\t", index=False)
+    (dirp / "log.json").write_text(json.dumps(log, indent=1))
+
+
+def device() -> str:
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def run_bulk2space(X, genes, cells, meta, unit, level, bm, tp, out: Path):
+    import anndata
+    import omicverse as ov
+    import scanpy as sc
+
+    s = tp["tool_settings"]["bulk2space"]
+    rng = np.random.default_rng(tp["seed"])
+    atl = np.where((meta.unit.values != unit) & meta[level].notna().values)[0]
+    keep = np.concatenate([rng.choice(ix, min(tp["reference_max_per_state"], len(ix)), replace=False)
+                           for _, ix in pd.Series(atl).groupby(meta[level].values[atl])])
+    gb = np.intersect1d(genes, bm.index)
+    gi = pd.Index(genes).get_indexer(gb)
+    ad = anndata.AnnData(X[keep][:, gi].astype(np.float32))
+    ad.var_names = gb
+    ad.obs_names = cells[keep]
+    ad.obs["state"] = meta[level].values[keep]
+    hv = ad.copy()
+    sc.pp.normalize_total(hv, target_sum=1e4)
+    sc.pp.log1p(hv)
+    sc.pp.highly_variable_genes(hv, n_top_genes=tp["hvgs"])
+    ad = ad[:, hv.var.highly_variable].copy()
+    bulk = bm.loc[ad.var_names, [unit]]
+    gpu = 0 if device() == "cuda" else -1
+    m = ov.bulk2single.Bulk2Single(bulk_data=bulk, single_data=ad, celltype_key="state",
+                                   top_marker_num=s.get("top_marker_num", 500),
+                                   ratio_num=tp["n_cells"] / ad.n_obs, gpu=gpu)
+    m.predicted_fraction()
+    m.bulk_preprocess_lazy()
+    m.single_preprocess_lazy()
+    m.prepare_input()
+    work = out / "_b2s"
+    m.train(vae_save_dir=str(work), vae_save_name="vae", generate_save_dir=str(work), generate_save_name="gen",
+            batch_size=s.get("batch_size", 512), learning_rate=s.get("learning_rate", 1e-4),
+            hidden_size=s.get("hidden_size", 256), epoch_num=s.get("epochs", 5000),
+            patience=s.get("patience", 50), save=True)
+    g = m.generate()
+    M = g.X.toarray() if sp.issparse(g.X) else np.asarray(g.X)
+    shutil.rmtree(work, ignore_errors=True)
+    return M, list(g.var_names), g.obs["state"].astype(str).tolist() if "state" in g.obs else g.obs.iloc[:, 0].astype(str).tolist()
+
+
+def run_scsemiprofiler(X, genes, cells, meta, unit, level, bm, tp, out: Path):
+    import anndata
+
+    s = tp["tool_settings"]["scsemiprofiler"]
+    # the gen image holds scSemiProfiler's source at a pinned commit (its setup.py pins
+    # exact versions that clash with OmicVerse, so it is imported from source, not installed)
+    sys.path.insert(0, s["source_dir"])
+    import scSemiProfiler as semi
+    work = out / "_semi"
+    shutil.rmtree(work, ignore_errors=True)
+    gb = np.intersect1d(genes, bm.index)
+    bd = anndata.AnnData(bm.loc[gb].T.values.astype(np.float32))
+    bd.var_names = gb
+    bd.obs_names = list(bm.columns)
+    bd.obs["sample_ids"] = list(bm.columns)
+    bulk_h5 = out / "_semi_bulk.h5ad"
+    bd.write(bulk_h5)
+    semi.initsetup(str(work), str(bulk_h5), logged=False, normed=True, geneselection=True, batch=2)
+    pb = anndata.read_h5ad(work / "processed_bulkdata.h5ad")
+    sids = [x.strip() for x in open(work / "sids.txt")]
+    P = pb.obsm["X_pca"]
+    ti = sids.index(unit)
+    dist = np.linalg.norm(P - P[ti], axis=1)
+    dist[ti] = np.inf
+    rep = sids[int(np.argmin(dist))]
+    ri = np.where(meta.unit.values == rep)[0]
+    gi = pd.Index(genes).get_indexer(gb)
+    rs = anndata.AnnData(X[ri][:, gi].astype(np.float32).tocsr())
+    rs.var_names = gb
+    rs.obs_names = cells[ri]
+    rs.obs["sample_ids"] = rep
+    rs.write(work / "representative_sc.h5ad")
+    # scprocess reads its gene sets from "genesets/" under the working folder:
+    # run it from the scSemiProfiler source folder (tool_settings.source_dir)
+    import os
+
+    here = os.getcwd()
+    os.chdir(s["source_dir"])
+    try:
+        semi.scprocess(name=str(work), singlecell=str(work / "representative_sc.h5ad"), normed=False, logged=False,
+                       cellfilter=False, threshold=1e-3, geneset=True, weight=0.5, k=15)
+    finally:
+        os.chdir(here)
+    if device() == "cpu":  # scvi-tools 1.0.4 cannot parse the device string "cpu"
+        import scvi.model._utils as su
+
+        orig = su.parse_use_gpu_arg
+        su.parse_use_gpu_arg = lambda use_gpu=None, *a, **k: orig(False if use_gpu == "cpu" else use_gpu, *a, **k)
+    semi.tgtinfer(name=str(work), representative=rep, target=unit, bulktype="real",
+                  pretrain1vae=s["pretrain1vae"], pretrain1gan=s["pretrain1gan"],
+                  pretrain2vae=s["pretrain2vae"], pretrain2gan=s["pretrain2gan"],
+                  inferepochs=s["inferepochs"], device=device())
+    xs = np.load(work / "inferreddata" / f"{rep}_to_{unit}.npy")
+    hvmask = np.load(work / "hvmask.npy")
+    gk = np.array(gb)[hvmask][: xs.shape[1]]
+    states = meta[level].values[ri][: xs.shape[0]].astype(str)
+    rng = np.random.default_rng(tp["seed"])
+    take = rng.choice(xs.shape[0], min(tp["n_cells"], xs.shape[0]), replace=False)
+    shutil.rmtree(work, ignore_errors=True)
+    bulk_h5.unlink(missing_ok=True)
+    return xs[take], list(gk), list(states[take]), {"representative": rep}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--params")
+    ap.add_argument("--bundle")
+    ap.add_argument("--unit")
+    ap.add_argument("--upstream")
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    p = json.loads(Path(a.params).read_text())
+    tp = p["test"]["params"]
+    out = Path(a.out)
+    bundle = Path(a.bundle)
+    X, genes, cells, meta, bs = read_bundle(bundle)
+    kind = tp.get("bulk_kind") or sorted(bs.kind.unique())[0]
+    bm = bulk_means(bundle, bs, kind)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    for tool in tp["tools"]:
+        t0 = time.time()
+        extra = {}
+        if tool == "bulk2space":
+            M, g, st = run_bulk2space(X, genes, cells, meta, a.unit, tp["level"], bm, tp, out)
+        elif tool == "scsemiprofiler":
+            M, g, st, extra = run_scsemiprofiler(X, genes, cells, meta, a.unit, tp["level"], bm, tp, out)
+        else:
+            raise SystemExit(f"unknown tool {tool}")
+        log = {"tool": tool, "unit": a.unit, "bulk_kind": kind, "device": device(),
+               "minutes": round((time.time() - t0) / 60, 1), "n_cells": int(len(st)), "n_genes": int(len(g)), **extra}
+        write_out(out / tool, M, g, st, log)
+        print(json.dumps(log), flush=True)
+
+
+if __name__ == "__main__":
+    main()

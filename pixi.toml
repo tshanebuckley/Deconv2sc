@@ -11,14 +11,30 @@ scripts = ["activate.sh"]
 [tasks]
 # wiring check of the pipeline: no R, no data, no Slurm
 test-stub = "compass run tests/stub/config/main.yml --stub"
+# the same for every `compass study` test type
+test-stub-study = "compass study run tests/stub/study/study.yml --stub"
 
 # --- linting (also run in CI: .github/workflows/lint.yml) --------------------
 lint-py = "ruff check src tests && ruff format --check src tests"
 lint-r = "Rscript tools/lint.R"
 lint-nf = "nextflow lint src/compass/pipeline/main.nf src/compass/pipeline/nextflow.config"
-lint = { depends-on = ["lint-py", "lint-r", "lint-nf"] }
+# no environment-variable reads in the CLI, the pipeline or the study scripts
+lint-env = "python tools/lint_env.py"
+lint = { depends-on = ["lint-py", "lint-r", "lint-nf", "lint-env"] }
 # rewrite in place: ruff fixes + format, styler for R
 fmt = "ruff check src tests --fix && ruff format src tests && Rscript tools/lint.R --fix"
+
+# ---------------------------------------------------------------------------
+# environments
+#   default  the compass CLI, Nextflow, linters (and R for lint-r)
+#   r        everything the R steps of `compass study` need  -> image compass-r
+#   gen      scSemiProfiler and Bulk2Space (OmicVerse), CUDA  -> image compass-gen
+# `pixi lock` resolves all three; images are built with `pixi install --locked -e <env>`.
+# ---------------------------------------------------------------------------
+[environments]
+default = { solve-group = "default" }
+r = { features = ["r"], no-default-feature = true }
+gen = { features = ["gen"], no-default-feature = true }
 
 [dependencies]
 r-base = { version = ">=4.5.3,<4.6", channel = "conda-forge" }
@@ -38,3 +54,68 @@ nextflow = { version = ">=25.04", channel = "bioconda" }
 # this repository's CLI (pyproject.toml), installed editable: edits to
 # src/compass take effect without reinstalling
 compass = { path = ".", editable = true }
+
+# ---- r: the R steps of `compass study` (image compass-r) --------------------
+[feature.r.dependencies]
+r-base = "4.5.*"
+r-tidyverse = "*"
+r-data.table = "*"
+r-matrix = "*"
+r-yaml = "*"
+r-jsonlite = "*"
+r-digest = "*"
+r-remotes = "*"
+r-biocmanager = "*"
+r-seurat = ">=5"
+r-seuratobject = ">=5"
+r-cellgeometry = "*"
+r-bisquerna = "*"
+r-nnls = "*"
+r-mcmcpack = "*"
+r-snowfall = "*"
+r-gplots = "*"
+r-ggplot2 = "*"
+bioconductor-singlecellexperiment = "*"
+bioconductor-summarizedexperiment = "*"
+bioconductor-biobase = "*"
+bioconductor-limma = "*"
+bioconductor-toast = "*"
+bioconductor-scran = "*"
+bioconductor-biocparallel = "*"
+bioconductor-delayedarray = "*"
+bioconductor-hdf5array = "*"
+bioconductor-ucell = "*"
+procps-ng = "*"   # Nextflow reads task metrics with ps
+git = "*"
+
+[feature.r.tasks]
+# GitHub-only packages (MuSiC, BayesPrism, hspe, STACAS, scGate, ProjecTILs) at the
+# commits in container/r_github.tsv
+install-github = "Rscript container/install_github.R"
+
+# ---- gen: generative tools (image compass-gen, CUDA) -------------------------
+[feature.gen.system-requirements]
+cuda = "12"
+
+[feature.gen.dependencies]
+python = "3.9.*"
+pytorch-gpu = ">=2.1,<2.5"
+cuda-version = "12.*"
+numpy = "1.26.*"
+pandas = "2.1.*"
+scipy = "1.11.*"
+scikit-learn = "1.3.*"
+anndata = "0.10.*"
+python-igraph = "*"
+faiss-cpu = "1.7.*"
+git = "*"
+procps-ng = "*"
+
+[feature.gen.pypi-dependencies]
+scanpy = "==1.9.6"
+scvi-tools = "==1.0.4"
+gseapy = "==1.0.4"
+# Bulk2Space through OmicVerse's Bulk2Single (published method, packaged on PyPI)
+omicverse = ">=1.6,<1.7"
+# scSemiProfiler is not installed: the gen image clones its source at a pinned commit
+# (container/gen.Dockerfile) because its setup.py pins versions that clash with OmicVerse.

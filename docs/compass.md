@@ -222,3 +222,41 @@ Rscript tests/test_steps.R            # R logic on synthetic data (needs Seurat,
 Rscript tests/test_gate.R <merged.rds> <query.rds> <sample_col> [scgate_db]   # ProjecTILs, gate on/off
 # end to end on public data: see tests/e2e/config/main.yml
 ```
+
+## compass study — benchmark tests
+
+`compass study` runs the thesis benchmarks: paired bulk and single-cell datasets, each test a
+fixed type, every setting in YAML. The thesis project is `R/Deconv2sc/benchmark/compass/study/`;
+`THESIS_MAP.md` there maps each thesis section to its command.
+
+```
+compass study types                          # test types and their default params
+compass study list     <study.yml>           # tests, sections, the command for each
+compass study validate <study.yml> [--only <test>]
+compass study run      <study.yml> [--only <test>] [--stub] [--dry-run]
+compass study cibersortx-inputs <study.yml> --test <heldout_deconv test> --out <folder> [--host]
+```
+
+**Files.** `study.yml` (datasets, tests), `datasets/<name>.yml` (single-cell file and its label
+columns, bulk kinds, external truth tables, CIBERSORTx results folder), `execution.yml` (profile,
+container images, Apptainer, host commands, caches, Nextflow work folder, every Slurm setting with
+defaults overridden per label, test type and step). Paths are absolute or relative to the file they are
+written in. Nothing is read from environment variables (`pixi run lint-env` checks): where a tool only
+reads one (an Apptainer or ExperimentHub cache), the task sets it for itself from the config.
+
+**Test types.** `heldout_deconv` (each unit's bulk deconvolved with a reference built without it;
+cellGeometry over `reference_draws` independent reference draws, other methods on draw 1),
+`calibration` (per-cell-type factors, in-sample and rotated), `known_truth` (scores against an
+external truth table), `sampling` (real atlas cells per unit in naive, deconvolved, bulk-weighted and
+true proportions), `generative` (scSemiProfiler, Bulk2Space through OmicVerse, on the `gen` image with a GPU).
+
+**Pipeline.** `src/compass/pipeline/study.nf`: PREPARE (one plain-file bundle per dataset) → UNIT
+(per test and held-out unit) → DERIVE (tests built on another test) → UNIT2 (per unit, after DERIVE)
+→ SCORE. Each task gets its settings as JSON plus a hash of its code, so `-resume` reruns only what changed.
+
+**Environments and images.** `pixi.toml` defines `default` (CLI, Nextflow, linters), `r` and `gen`.
+`.github/workflows/containers.yml` builds `compass-r` and `compass-gen` from `pixi.lock` on a version
+tag and pushes them to GHCR; its manual run also makes a fresh `pixi.lock` to download and commit.
+GitHub-only R packages are pinned in `container/r_github.tsv`.
+
+**Tests.** `pixi run test-stub-study` runs every test type's stub through Nextflow with no data.

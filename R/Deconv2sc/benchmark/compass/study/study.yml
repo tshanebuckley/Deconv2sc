@@ -1,0 +1,143 @@
+# ===========================================================================
+#  study.yml -- the thesis: which tests run on which datasets
+#
+#    pixi run compass study types                    # test types and their defaults
+#    pixi run compass study list     study.yml       # tests, sections, commands
+#    pixi run compass study validate study.yml
+#    pixi run compass study run      study.yml --only <test id>
+#
+#  Outputs: <out_dir>/<name>/tests/<test id>/ (scores.csv, tests.csv,
+#  summary.md, figure). THESIS_MAP.md lists the command for each section.
+#  PATHS: absolute as written, or relative to THIS file.
+# ===========================================================================
+name: thesis
+out_dir: "results"
+execution: "execution.yml"
+# cellGeometry (COMPASS) settings: signature options and the bulk / pseudo-bulk
+# deconvolve() settings. Also says where the Deconv2sc R sources are.
+compass_method: "../methods/compass.yml"
+
+datasets:
+  imgl:   "datasets/imgl.yml"
+  cortex: "datasets/cortex.yml"
+  brca14: "datasets/brca14.yml"
+  hgsoc:  "datasets/hgsoc.yml"
+
+# Each test: type (see `compass study types`), dataset, optional `from:` (the
+# test it builds on), `section` (thesis section it feeds) and `params`
+# (anything not given takes the type's default). `enabled: false` skips it.
+tests:
+  # ---- Benchmark 1: bulk deconvolution ------------------------------------
+  B1_deconv_imgl:
+    type: heldout_deconv
+    dataset: imgl
+    section: "Benchmark 1: bulk deconvolution (iMGL)"
+    params:
+      levels: [depth1, depth2, depth3]
+      targets: [bulk, pseudobulk]
+      methods: [cellGeometry, music_weighted, music_unweighted, bisque, bayesprism, hspe]
+      reference_draws: 5          # cellGeometry gets 5 independent reference draws; other methods draw 1
+      # add cibersortx once datasets/imgl.yml external.cibersortx points at its results
+
+  B1_deconv_cortex:
+    enabled: false               # needs the snRNA-seq folder (see datasets/cortex.yml)
+    type: heldout_deconv
+    dataset: cortex
+    section: "Benchmark 1: bulk deconvolution (cortex)"
+    params:
+      levels: [depth1]
+      targets: [polyA_bulk, polyA_cyto, polyA_nuc, ribo_bulk, ribo_cyto, ribo_nuc, pseudobulk]
+      methods: [cellGeometry, music_weighted, music_unweighted, bisque, bayesprism, hspe]
+      reference_draws: 5          # cellGeometry gets 5 independent reference draws; other methods draw 1
+
+  B1_known_truth_cortex:
+    enabled: false
+    type: known_truth
+    dataset: cortex
+    from: B1_deconv_cortex
+    section: "Benchmark 1: scoring against RNAScope (cortex)"
+    params: {truth: rnascope, level: depth1}
+
+  # ---- Benchmark 2: calibration --------------------------------------------
+  B2_calibration_imgl:
+    type: calibration
+    dataset: imgl
+    from: B1_deconv_imgl
+    section: "Benchmark 2: calibration (iMGL, depth 1)"
+    params: {level: depth1, method: cellGeometry, target: bulk}
+
+  B2_calibration_imgl_depth2:
+    type: calibration
+    dataset: imgl
+    from: B1_deconv_imgl
+    section: "Benchmark 2: calibration (iMGL, depth 2)"
+    params: {level: depth2, method: cellGeometry, target: bulk}
+
+  B2_calibration_cortex_rnascope:
+    enabled: false
+    type: calibration
+    dataset: cortex
+    from: B1_deconv_cortex
+    section: "Benchmark 2: calibration learned against RNAScope (cortex)"
+    params: {level: depth1, method: cellGeometry, target: polyA_bulk, truth: rnascope}
+
+  B2_calibration_cortex_sn:
+    enabled: false
+    type: calibration
+    dataset: cortex
+    from: B1_deconv_cortex
+    section: "Benchmark 2: calibration learned against snRNA-seq (cortex)"
+    params: {level: depth1, method: cellGeometry, target: polyA_bulk, truth: single_cell}
+
+  # ---- Benchmark 3: single-cell sampling and generation ---------------------
+  B3_sampling_imgl:
+    type: sampling
+    dataset: imgl
+    from: B2_calibration_imgl
+    section: "Benchmark 3: atlas sampling (iMGL)"
+    params: {level: depth1, n_cells: 2000, seeds: 5}
+
+  B3_generative_imgl:
+    type: generative
+    dataset: imgl
+    section: "Benchmark 3: generative tools (iMGL)"
+    params:
+      tools: [scsemiprofiler, bulk2space]
+      level: depth1
+      bulk_kind: bulk
+      compare_with: B3_sampling_imgl   # rescore the sampling arms on each tool's genes
+
+  # ---- Supporting material: tumours ----------------------------------------
+  S_deconv_brca14:
+    type: heldout_deconv
+    dataset: brca14
+    section: "Supporting: breast real-bulk deconvolution"
+    params:
+      levels: [depth1, depth2]
+      references: [heldout, own]
+      targets: [bulk, pseudobulk]
+      methods: [cellGeometry, music_weighted]
+
+  S_calibration_brca14:
+    type: calibration
+    dataset: brca14
+    from: S_deconv_brca14
+    section: "Supporting: breast calibration"
+    params: {level: depth1, method: cellGeometry, target: bulk}
+
+  S_deconv_hgsoc:
+    type: heldout_deconv
+    dataset: hgsoc
+    section: "Supporting: ovarian bulk types (measurement vs dissociation)"
+    params:
+      levels: [depth1]
+      references: [heldout, own]
+      targets: [dissociated_polyA, dissociated_ribo, chunk_ribo, pseudobulk]
+      methods: [cellGeometry, music_weighted, music_unweighted]
+
+  S_calibration_hgsoc:
+    type: calibration
+    dataset: hgsoc
+    from: S_deconv_hgsoc
+    section: "Supporting: ovarian calibration"
+    params: {level: depth1, method: cellGeometry, target: chunk_ribo}

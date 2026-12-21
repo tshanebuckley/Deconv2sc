@@ -1,0 +1,46 @@
+# Thesis map: section → test → command → output
+
+Every command runs from this folder (`R/Deconv2sc/benchmark/compass/study/`) after
+`compass study validate study.yml` reports `config OK`. A test also runs what it is built
+on (its `from:`), and cached tasks are reused, so the commands can be run in any order.
+Outputs land in `results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
+
+Each scored test writes `scores.csv` (one row per unit and setting), `medians.csv`,
+`tests.csv` (paired Wilcoxon, BH-adjusted), `figure.png` and `summary.md`;
+per-unit outputs are under `units/<unit>/`.
+
+| Thesis section | Test id | Command | Main outputs |
+| --- | --- | --- | --- |
+| Benchmark 1: bulk deconvolution (iMGL) | `B1_deconv_imgl` | `compass study run study.yml --only B1_deconv_imgl` | `scores.csv`, `scores_by_draw.csv` (cellGeometry over 5 reference draws), `runtime.csv`, `tests.csv` (each method vs cellGeometry) |
+| Benchmark 1: bulk deconvolution (cortex) | `B1_deconv_cortex` (disabled) | `compass study run study.yml --only B1_deconv_cortex` | as above, per bulk library type |
+| Benchmark 1: scoring against RNAScope (cortex) | `B1_known_truth_cortex` (disabled) | `compass study run study.yml --only B1_known_truth_cortex` | `scores.csv`, `single_cell_vs_external.csv` |
+| Benchmark 2: calibration (iMGL, depth 1) | `B2_calibration_imgl` | `compass study run study.yml --only B2_calibration_imgl` | `factors.csv`, `estimates.csv` (uncorrected, in-sample, rotated), `scores.csv`, `tests.csv` |
+| Benchmark 2: calibration (iMGL, depth 2) | `B2_calibration_imgl_depth2` | `compass study run study.yml --only B2_calibration_imgl_depth2` | as above |
+| Benchmark 2: calibration against RNAScope (cortex) | `B2_calibration_cortex_rnascope` (disabled) | `compass study run study.yml --only B2_calibration_cortex_rnascope` | as above |
+| Benchmark 2: calibration against snRNA-seq (cortex) | `B2_calibration_cortex_sn` (disabled) | `compass study run study.yml --only B2_calibration_cortex_sn` | as above |
+| Benchmark 3: atlas sampling (iMGL) | `B3_sampling_imgl` | `compass study run study.yml --only B3_sampling_imgl` | `units/<unit>/metrics.csv`, `weights.csv`, `samples/`; `scores.csv`, `tests.csv` (each arm vs deconv_weighted) |
+| Benchmark 3: generative tools (iMGL) | `B3_generative_imgl` | `compass study run study.yml --only B3_generative_imgl` | `units/<unit>/<tool>/` generated cells; `scores.csv` with the sampling arms rescored on each tool's genes |
+| Supporting: breast real-bulk deconvolution | `S_deconv_brca14` | `compass study run study.yml --only S_deconv_brca14` | as Benchmark 1 |
+| Supporting: breast calibration | `S_calibration_brca14` | `compass study run study.yml --only S_calibration_brca14` | as Benchmark 2 |
+| Supporting: ovarian bulk types | `S_deconv_hgsoc` | `compass study run study.yml --only S_deconv_hgsoc` | as Benchmark 1, per bulk type |
+| Supporting: ovarian calibration | `S_calibration_hgsoc` | `compass study run study.yml --only S_calibration_hgsoc` | as Benchmark 2 |
+
+## Before the first run
+
+1. Set every path in `datasets/*.yml` and `execution.yml` (absolute paths are simplest on CRC).
+2. Pull the images named in `execution.yml` (`apptainer pull docker://ghcr.io/tshanebuckley/compass-r:<version>`, same for `compass-gen`).
+3. `compass study validate study.yml`: it lists every missing path with the file and key, and each test's Slurm options.
+
+## CIBERSORTx (Benchmark 1, optional)
+
+CIBERSORTx needs a personal token, so it runs outside the study:
+
+1. `compass study cibersortx-inputs study.yml --test B1_deconv_imgl --out <folder>` writes reference and mixture
+   files, drawn with the same reference cells as every other method (draw 1).
+2. Follow `<folder>/README.md` to run CIBERSORTx (`run_cibersortx.sh <username> <token-file> apptainer`).
+3. Set `external.cibersortx: <folder>` in `datasets/imgl.yml`, add `cibersortx` to the test's `methods`, rerun.
+
+## Cortex
+
+The cortex tests are disabled until the snRNA-seq data is downloaded by hand (see `datasets/cortex.yml`);
+then set `enabled: true` on the cortex tests.

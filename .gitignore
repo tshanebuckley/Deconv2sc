@@ -14,3 +14,5 @@ tests/e2e/cache/
 tests/e2e/atlas/
 tests/e2e/data/
 *.out
+.stub-results/
+tests/stub/study/work/

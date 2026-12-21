@@ -1,0 +1,97 @@
+# ===========================================================================
+#  datasets/cortex.yml -- human DLPFC (Huuki-Myers et al. 2025, Genome Biol.):
+#  19 tissue blocks with bulk RNA-seq (polyA / RiboZeroGold x bulk / cytoplasmic
+#  / nuclear RNA), snRNA-seq and RNAScope/IF cell counts.
+#
+#  Getting the files (once):
+#    bulk:     ExperimentHub EH9625 ("rse_gene", DeconvoBuddies) saved as an .rds
+#    RNAScope: data("RNAScope_prop", package = "DeconvoBuddies") written as .csv
+#    snRNA-seq: download sce_DLPFC_annotated.zip by hand from
+#      https://www.dropbox.com/s/5919zt00vm1ht8e/sce_DLPFC_annotated.zip?dl=1
+#      and unzip it; `file` below is the unzipped folder (HDF5Array format).
+#  PATHS: absolute as written, or relative to THIS file.
+# ===========================================================================
+name: cortex
+description: "DLPFC: bulk (6 library/extraction types), snRNA-seq reference, RNAScope truth"
+
+single_cell:
+  file: "../../../../../../../../data/cortex/sce_DLPFC_annotated"   # unzipped HDF5 folder
+  format: hdf5_se
+  counts: counts
+  unit_column: Sample        # tissue block, e.g. Br2720_mid
+  gene_id_column: gene_name  # rowData column with gene symbols (null = rownames)
+  labels:
+    depth1: cellType_broad_hc   # Astro, EndoMural, Micro, Oligo, OPC, Excit, Inhib
+    depth2: cellType_hc
+  drop_labels: {depth1: [Ambiguous], depth2: [Ambiguous]}
+
+bulk:
+  # one kind per library type x RNA extraction; all from the same .rds,
+  # selected by the colData column `library_combo`
+  kinds:
+    polyA_bulk:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse            # a (Ranged)SummarizedExperiment .rds
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: polyA_Bulk}
+      sample_to_unit: {column: Sample}            # colData column naming the block
+      gene_map: {rowdata_column: Symbol}          # rownames are Ensembl ids
+    polyA_cyto:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: polyA_Cyto}
+      sample_to_unit: {column: Sample}
+      gene_map: {rowdata_column: Symbol}
+    polyA_nuc:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: polyA_Nuc}
+      sample_to_unit: {column: Sample}
+      gene_map: {rowdata_column: Symbol}
+    ribo_bulk:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: RiboZeroGold_Bulk}
+      sample_to_unit: {column: Sample}
+      gene_map: {rowdata_column: Symbol}
+    ribo_cyto:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: RiboZeroGold_Cyto}
+      sample_to_unit: {column: Sample}
+      gene_map: {rowdata_column: Symbol}
+    ribo_nuc:
+      file: "../../../../../../../../data/cortex/rse_gene.rds"
+      format: rse
+      assay: counts
+      scale: counts
+      select: {column: library_combo, value: RiboZeroGold_Nuc}
+      sample_to_unit: {column: Sample}
+      gene_map: {rowdata_column: Symbol}
+
+truth:
+  external:
+    rnascope:
+      file: "../../../../../../../../data/cortex/RNAScope_prop.csv"
+      unit_column: Sample        # same block names as the bulk and snRNA-seq
+      state_column: cell_type
+      prop_column: prop          # share of all nuclei in that section
+      group_column: Combo        # probe combination (Circle / Star): 3 types each
+      drop_states: [Other]       # marker-negative cells
+      renormalise: true          # rescale the six types to sum to 1 per block
+      # single-cell label -> RNAScope type, per level (unmapped labels are dropped)
+      state_map:
+        depth1: {Astro: Astro, EndoMural: EndoMural, Micro: Micro, Oligo: OligoOPC,
+                 OPC: OligoOPC, Excit: Excit, Inhib: Inhib}
+
+external:
+  cibersortx: null

@@ -1,0 +1,27 @@
+# toy dataset for `pixi run test-stub-study`: the files are placeholders, nothing reads them
+name: toy
+description: "stub wiring test"
+single_cell:
+  file: "../data/toy_sc.rds"
+  format: seurat
+  assay: RNA
+  counts: counts
+  unit_column: unit
+  labels: {depth1: depth1}
+bulk:
+  kinds:
+    bulk:
+      file: "../data/toy_bulk.tsv"
+      format: tsv
+      scale: tpm
+      gene_ids: symbol
+      sample_to_unit: {regex: "_rep[0-9]+$", replace: ""}
+truth:
+  external:
+    counted:
+      file: "../data/toy_truth.csv"
+      unit_column: unit
+      state_column: state
+      prop_column: prop
+external:
+  cibersortx: null

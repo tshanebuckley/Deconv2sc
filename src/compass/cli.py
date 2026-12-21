@@ -5,6 +5,7 @@ compass merge-atlas     <project>/atlas/<name>.yml
 compass run             <project>/main.yml
 compass explore         <project>/contexts/<name>.yml
 compass build-container
+compass study types | list | validate | run   <project>/study.yml
 """
 
 from __future__ import annotations
@@ -327,6 +328,181 @@ def build_container(
         rc = subprocess.call(s)
         if rc:
             raise typer.Exit(rc)
+
+
+# ---------------------------------------------------------------------------
+# compass study -- benchmark tests on paired bulk + single-cell datasets
+study_app = typer.Typer(
+    no_args_is_help=True,
+    help="Benchmark tests (deconvolution, calibration, sampling, generation) from a study.yml.",
+)
+app.add_typer(study_app, name="study")
+
+
+def _load_study(path: Path, only: list[str] | None = None):
+    from .study.config import load_study
+
+    try:
+        st = load_study(path)
+    except ConfigError as e:
+        _fail(str(e))
+    if only:
+        missing = [t for t in only if t not in st.tests]
+        if missing:
+            _fail(f"--only names tests not in {path}: {missing}; known: {sorted(st.tests)}")
+        keep, todo = set(), list(only)
+        while todo:  # a test needs the test its `from:` names
+            t = todo.pop()
+            if t not in keep:
+                keep.add(t)
+                if st.tests[t].get("from"):
+                    todo.append(st.tests[t]["from"])
+                if st.tests[t]["params"].get("compare_with"):
+                    todo.append(st.tests[t]["params"]["compare_with"])
+        st.tests = {k: v for k, v in st.tests.items() if k in keep}
+        st.datasets = {k: v for k, v in st.datasets.items() if any(t["dataset"] == k for t in st.tests.values())}
+    return st
+
+
+@study_app.command("list")
+def study_list(
+    study: Path = typer.Argument(..., exists=True, help="the study.yml"),
+) -> None:
+    """Each test: id, type, dataset, thesis section and the command that runs it alone."""
+    from .study.registry import TEST_TYPES
+
+    st = _load_study(study)
+    for tid, t in st.tests.items():
+        typer.echo(f"{tid}\n  type:    {t['type']} -- {TEST_TYPES[t['type']]['doc']}")
+        typer.echo(f"  dataset: {t['dataset']}" + (f"   from: {t['from']}" if t.get("from") else ""))
+        if t.get("section"):
+            typer.echo(f"  section: {t['section']}")
+        typer.echo(f"  run:     compass study run {study} --only {tid}\n")
+
+
+@study_app.command("types")
+def study_types() -> None:
+    """The test types a study can use, with their default parameters."""
+    import yaml as _yaml
+
+    from .study.registry import TEST_TYPES
+
+    for name, spec in TEST_TYPES.items():
+        typer.echo(f"{name}  ({spec['stage']}, {spec['label']})  {spec['doc']}")
+        if spec["needs"]:
+            typer.echo(f"  from: a {spec['needs']} test")
+        typer.echo("  params (defaults):")
+        for line in _yaml.safe_dump(spec["defaults"], sort_keys=False).splitlines():
+            typer.echo("    " + line)
+        typer.echo("")
+
+
+@study_app.command("validate")
+def study_validate(
+    study: Path = typer.Argument(..., exists=True, help="the study.yml"),
+    only: list[str] = typer.Option(None, "--only", help="validate only these tests (and what they need)"),
+) -> None:
+    """Resolve every config, report every missing path and print each test's Slurm options."""
+    st = _load_study(study, only)
+    _warn(st.warnings)
+    typer.echo(f"study {st.name}: {len(st.datasets)} dataset(s), {len(st.tests)} test(s)")
+    typer.echo(f"  results: {st.run_dir}")
+    typer.echo(f"  profile: {','.join(st.execution.profile)}")
+    for label, img in st.execution.containers.items():
+        typer.echo(f"  container[{label}]: {img}")
+    for tid, t in st.tests.items():
+        ex = st.execution
+        stage_step = "derive" if t["stage"] == "derive" else "unit"
+        res = ex.resources(t["label"] if stage_step == "unit" else "r", t["type"], stage_step)
+        typer.echo(f"\n  {tid} ({t['type']}, dataset {t['dataset']})")
+        typer.echo(f"    {stage_step}: cpus={res['cpus']} memory={res['memory']} time={res['time']} "
+                   f"partition={res['queue']} {res['cluster_options']}")
+    if st.problems:
+        typer.secho(f"\n{len(st.problems)} problem(s):", fg=typer.colors.RED, err=True)
+        for p in st.problems:
+            typer.secho(f"  - {p}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    typer.secho("\nconfig OK", fg=typer.colors.GREEN)
+
+
+@study_app.command("run")
+def study_run(
+    study: Path = typer.Argument(..., exists=True, help="the study.yml"),
+    only: list[str] = typer.Option(None, "--only", help="run only these tests (and what they need)"),
+    profile: str | None = typer.Option(None, help="override the Nextflow profile from execution.yml"),
+    resume: bool = typer.Option(True, help="reuse cached results (-resume)"),
+    stub: bool = typer.Option(False, help="wiring test: run the stub blocks only"),
+    dry_run: bool = typer.Option(False, help="write study.json/config and print the command only"),
+) -> None:
+    """Run a study's tests, cached task by task; outputs under <out_dir>/<name>/tests/<test id>/."""
+    from .study.run import command as study_command
+    from .study.run import prepare as study_prepare
+
+    st = _load_study(study, only)
+    _warn(st.warnings)
+    if st.problems and not stub:
+        for p in st.problems:
+            typer.secho(f"  - {p}", fg=typer.colors.RED, err=True)
+        _fail(f"{len(st.problems)} config problem(s); see `compass study validate {study}`")
+    prof = ["stub"] if stub else _profile(st.execution.profile, profile)
+    launch_dir = st.run_dir / ".compass"
+    for c in st.execution.caches.values():
+        Path(c).mkdir(parents=True, exist_ok=True)
+    pj, cfg = study_prepare(st, launch_dir)
+    cmd = study_command(st, pj, cfg, prof, resume=resume, stub=stub)
+    raise typer.Exit(launch(cmd, launch_dir, dry_run))
+
+
+@study_app.command("cibersortx-inputs")
+def study_cibersortx_inputs(
+    study: Path = typer.Argument(..., exists=True, help="the study.yml"),
+    test: str = typer.Option(..., "--test", help="a heldout_deconv test id; its dataset, levels, references and targets are used"),
+    out: Path = typer.Option(..., "--out", help="folder for the inputs (then point external.cibersortx at it)"),
+    host: bool = typer.Option(False, help="use execution.yml's host R command instead of the r container"),
+    dry_run: bool = typer.Option(False, help="print the commands only"),
+) -> None:
+    """Write CIBERSORTx reference and mixture files for one test, outside the study run."""
+    import subprocess
+
+    from .config import write_json
+    from .study.config import task_values
+    from .study.run import binds
+
+    st = _load_study(study, [test])
+    t = st.tests[test]
+    if t["type"] != "heldout_deconv":
+        _fail(f"{test} is a {t['type']} test; cibersortx-inputs needs a heldout_deconv test")
+    vals = task_values(st)
+    tv = next(x for x in vals["tests"] if x["id"] == test)
+    dss = vals["datasets"]
+    ds = dss[t["dataset"]] if isinstance(dss, dict) else next(x for x in dss if x["name"] == t["dataset"])
+    out = out.resolve()
+    work = out / ".work"
+    work.mkdir(parents=True, exist_ok=True)
+    pp = write_json({"dataset": ds, "caches": vals["caches"]}, work / "prepare.json")
+    tp = write_json({"test": tv, "caches": vals["caches"]}, work / "params.json")
+    r = vals["runners"]["r"]
+    lib = ["--lib", r["lib"]] if r.get("lib") else []
+    use_ctr = not host and any(p in ("singularity", "apptainer") for p in st.execution.profile)
+    if use_ctr:
+        b = sorted(set(binds(st)) | {str(out)})
+        pre = ["apptainer", "exec", "--bind", ",".join(b), r["container"], "Rscript"]
+    else:
+        pre = r["command"].split()
+    bundle = work / "bundle"
+    cmds = []
+    if not (bundle / "summary.tsv").exists():
+        cmds.append(pre + [str(PIPELINE_DIR / "scripts" / "study_prepare.R"), "--params", str(pp), "--out", str(bundle)] + lib)
+    cmds.append(pre + [str(PIPELINE_DIR / "scripts" / "cibersortx_inputs.R"), "--params", str(tp),
+                       "--bundle", str(bundle), "--out", str(out)] + lib)
+    for c in cmds:
+        typer.echo(" ".join(c))
+        if not dry_run:
+            rc = subprocess.call(c, cwd=work)
+            if rc:
+                raise typer.Exit(rc)
+    if not dry_run:
+        typer.echo(f"\nnext: see {out / 'README.md'}")
 
 
 if __name__ == "__main__":

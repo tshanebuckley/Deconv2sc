@@ -1,0 +1,68 @@
+# execution for the stub study: same keys as the thesis execution.yml, tiny resources
+profile:
+- slurm
+- singularity
+containers:
+  r: docker://ghcr.io/tshanebuckley/compass-r:0.2.0
+  gen: docker://ghcr.io/tshanebuckley/compass-gen:0.2.0
+apptainer:
+  cache_dir: cache/apptainer
+  binds:
+  - /ix/hpark/bulk2SC
+  run_options: ''
+  gpu_options: --nv
+host:
+  r:
+    command: Rscript
+    setup: []
+    lib: null
+  gen:
+    command: python
+    setup: []
+    lib: null
+caches:
+  experimenthub: cache/experimenthub
+  tmp: cache/tmp
+nextflow:
+  work_dir: work
+  publish_mode: copy
+  queue_size: 50
+  poll_interval: 1 min
+slurm:
+  defaults:
+    account: hpark
+    clusters: htc
+    partition: htc
+    cpus: 1
+    memory: 1 GB
+    time: 4h
+  labels:
+    gen:
+      clusters: gpu
+      partition: a100
+      gres: gpu:1
+      cpus: 1
+      memory: 1 GB
+      time: 12h
+  tests:
+    heldout_deconv:
+      cpus: 1
+      memory: 1 GB
+      time: 24h
+    sampling:
+      cpus: 1
+      memory: 1 GB
+      time: 4h
+  steps:
+    prepare:
+      cpus: 1
+      memory: 1 GB
+      time: 4h
+    score:
+      cpus: 1
+      memory: 1 GB
+      time: 2h
+    derive:
+      cpus: 1
+      memory: 1 GB
+      time: 1h

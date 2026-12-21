@@ -1,0 +1,47 @@
+# ===========================================================================
+#  datasets/imgl.yml -- iPSC-derived microglia (iMGL), 10 conditions with
+#  paired bulk RNA-seq (TPM, 3-4 replicates) and single-cell RNA-seq.
+#  GEO: GSE226076 (single cell), GSE226077 (bulk).
+#
+#  PATHS: absolute as written, or relative to THIS file. The relative paths
+#  below assume the work folder's data/ sits eight levels above this file;
+#  replace them with your own copies (absolute paths are simplest on CRC,
+#  e.g. /ix/hpark/bulk2SC/data/imgl/imgl_seurat.rds).
+# ===========================================================================
+name: imgl
+description: "iMGL: 10 conditions (D0-D4 differentiation, DMSO, two LXR agonists x 2 doses)"
+
+single_cell:
+  # a Seurat object (.rds) with raw counts; `format` says how to read it:
+  # seurat | sce (SingleCellExperiment .rds) | h5ad | hdf5_se (HDF5Array folder)
+  file: "../../../../../../../../data/imgl/imgl_seurat.rds"
+  format: seurat
+  assay: RNA                 # Seurat assay holding the counts
+  counts: counts             # layer (Seurat) or assay (SCE) name with raw counts
+  unit_column: condition     # metadata column naming the held-out unit
+  # annotation levels: name -> metadata column. Test params refer to the names.
+  labels:
+    depth1: depth1           # clustering at resolution 0.2
+    depth2: depth2           # resolution 0.4
+    depth3: depth3           # resolution 0.8
+  keep_units: []             # empty = every unit that also has bulk
+  drop_units: []             # units to leave out entirely
+
+bulk:
+  kinds:
+    bulk:                    # the name tests use as a target
+      # genes x samples table; first column = gene symbol
+      file: "../../../../../../../../data/imgl/imgl_bulk_tpm.tsv"
+      format: tsv            # tsv | csv | rds_matrix | rse | star_dir
+      scale: tpm             # counts | tpm (recorded with the results; TPM is not re-scaled)
+      gene_ids: symbol       # gene ids already match the single-cell gene names
+      # how a bulk sample name becomes a unit: strip the replicate suffix
+      sample_to_unit: {regex: "_rep[0-9]+$", replace: ""}
+
+truth:
+  external: {}               # no orthogonal truth for iMGL: single-cell proportions only
+
+external:
+  # folder of CIBERSORTx results (made with `compass study cibersortx-inputs` and
+  # your own CIBERSORTx run); null = method cibersortx is not available
+  cibersortx: null

@@ -1,0 +1,14 @@
+# stub study: one test of every type, wired as the thesis study is. `pixi run test-stub-study`
+# runs only the stub blocks (no R, no Python, no data), to check the Nextflow wiring.
+name: stub
+out_dir: "../../../.stub-results"
+execution: "execution.yml"
+compass_method: "../config/methods/compass.yml"
+datasets:
+  toy: "datasets/toy.yml"
+tests:
+  deconv: {type: heldout_deconv, dataset: toy, params: {levels: [depth1], methods: [cellGeometry, music_weighted]}}
+  calib:  {type: calibration, dataset: toy, from: deconv, params: {level: depth1}}
+  truth:  {type: known_truth, dataset: toy, from: deconv, params: {level: depth1, truth: counted}}
+  sample: {type: sampling, dataset: toy, from: calib, params: {level: depth1}}
+  gen:    {type: generative, dataset: toy, params: {level: depth1, tools: [bulk2space], compare_with: sample}}

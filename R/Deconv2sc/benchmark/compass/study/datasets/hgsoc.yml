@@ -1,0 +1,63 @@
+# ===========================================================================
+#  datasets/hgsoc.yml -- high-grade serous ovarian cancer, Hippen et al. 2023
+#  (GSE217517): single cells plus three bulk types per tumour (supporting set).
+#  PATHS: absolute as written, or relative to THIS file.
+# ===========================================================================
+name: hgsoc
+description: "Ovarian: dissociated-cell poly-A and ribo bulk, intact-chunk ribo bulk"
+
+single_cell:
+  file: "../../../../../../../../data/hgsoc/hgsoc_sc_clustered.rds"
+  format: seurat
+  assay: RNA
+  counts: counts
+  unit_column: tumour
+  labels:
+    depth1: celltype           # made from `label_map` below
+  # cluster -> cell type, as annotated for the thesis (clusters 6 and 23 left out)
+  label_map:
+    depth1:
+      from: seurat_clusters
+      map: {"7": Epithelial, "14": Epithelial, "17": Epithelial, "18": Epithelial, "20": Epithelial,
+            "3": Fibroblasts, "8": Fibroblasts, "15": Fibroblasts, "16": Fibroblasts,
+            "9": Pericytes, "22": Pericytes, "12": Endothelial, "13": Endothelial,
+            "0": T/NK, "1": T/NK, "2": T/NK, "11": T/NK, "19": T/NK,
+            "4": Myeloid, "5": Myeloid, "21": B cells, "10": Plasma, "24": Plasma}
+  drop_units: ["2428"]         # 425 cells only
+
+bulk:
+  kinds:
+    dissociated_polyA:
+      file: "../../../../../../../../.cache/hgsoc-raw"     # folder with the GEO STAR files
+      format: star_dir
+      pattern: "bulk_dissociated_polyA_{unit}_STAR"   # regex; {unit} is the tumour id
+      column: 4                                      # ReadsPerGene column (reverse strand)
+      scale: counts
+      sample_to_unit: {identity: true}
+      # Ensembl -> symbol from a 10x features file (column 1 -> column 2)
+      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+                 from_column: 1, to_column: 2}
+    dissociated_ribo:
+      file: "../../../../../../../../.cache/hgsoc-raw"
+      format: star_dir
+      pattern: "bulk_dissociated_ribo_{unit}_STAR"
+      column: 4
+      scale: counts
+      sample_to_unit: {identity: true}
+      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+                 from_column: 1, to_column: 2}
+    chunk_ribo:
+      file: "../../../../../../../../.cache/hgsoc-raw"
+      format: star_dir
+      pattern: "bulk_chunk_ribo_{unit}_STAR"
+      column: 4
+      scale: counts
+      sample_to_unit: {identity: true}
+      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+                 from_column: 1, to_column: 2}
+
+truth:
+  external: {}
+
+external:
+  cibersortx: null

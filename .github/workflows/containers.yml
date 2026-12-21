@@ -1,0 +1,65 @@
+# Build compass-r and compass-gen from the locked pixi environments and push them to GHCR.
+# Runs on a version tag (v0.2.0 -> images :0.2.0) or by hand. Pull on the cluster with
+#   apptainer pull docker://ghcr.io/<owner>/compass-r:0.2.0
+name: containers
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [r, gen]
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk (the CUDA environment is large)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: prefix-dev/setup-pixi@v0.9.3
+        with:
+          run-install: false
+      - name: pixi.lock is current
+        run: pixi lock --check
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || v="sha-${GITHUB_SHA::7}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/${{ matrix.image }}.Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.tag.outputs.owner }}/compass-${{ matrix.image }}:${{ steps.tag.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # pixi.lock has to be committed before images can build; this job makes one to download
+  lock:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.9.3
+        with:
+          run-install: false
+      - run: CONDA_OVERRIDE_CUDA=12.0 pixi lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixi.lock
+          path: pixi.lock

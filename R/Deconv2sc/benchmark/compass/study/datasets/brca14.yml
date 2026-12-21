@@ -1,0 +1,36 @@
+# ===========================================================================
+#  datasets/brca14.yml -- breast cancer, Wu et al. 2021 (GSE176078): the 14
+#  tumours whose bulk best matches their own single cells (supporting set).
+#  PATHS: absolute as written, or relative to THIS file.
+# ===========================================================================
+name: brca14
+description: "Breast cancer: 14 verified bulk/single-cell pairs"
+
+single_cell:
+  file: "../../../../../../../../data/brca/brca_seurat.rds"
+  format: seurat
+  assay: RNA
+  counts: counts
+  unit_column: patient
+  labels:
+    depth1: celltype_major
+    depth2: celltype_minor
+    depth3: celltype_subset
+  # the 14 tumours with rank_of_own == 1 in brca_bulk_sc_pairing_check.csv
+  keep_units: [CID3963, CID4067, CID4290A, CID44041, CID4461, CID4463, CID4465,
+               CID4471, CID4495, CID4513, CID4515, CID4523, CID4530N, CID4535]
+
+bulk:
+  kinds:
+    bulk:
+      file: "../../../../../../../../data/brca/brca_bulk_counts.tsv"
+      format: tsv
+      scale: counts
+      gene_ids: symbol
+      sample_to_unit: {identity: true}     # bulk sample name = tumour id
+
+truth:
+  external: {}
+
+external:
+  cibersortx: null
