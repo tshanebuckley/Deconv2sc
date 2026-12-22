@@ -261,6 +261,6 @@ execution.yml's `slurm.head` block and submits it; that job runs Nextflow, which
 **Environments and images.** `pixi.toml` defines `default` (CLI, Nextflow, linters), `r` and `gen`.
 `.github/workflows/containers.yml` builds `compass-r` and `compass-gen` from `pixi.lock` on a version
 tag and pushes them to GHCR; its manual run also makes a fresh `pixi.lock` to download and commit.
-GitHub-only R packages are pinned in `container/r_github.tsv`.
+R packages conda lacks (CRAN, Bioconductor, GitHub) are pinned in `container/r_extra.tsv`.
 
 **Tests.** `pixi run test-stub-study` runs every test type's stub through Nextflow with no data.
