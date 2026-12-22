@@ -110,6 +110,7 @@ scanpy = "1.9.6.*"
 lightning = ">=2.0,<2.1"
 fsspec = "<2025"
 packaging = "<25"
+matplotlib-base = "<3.7"   # OmicVerse 1.6 requires matplotlib < 3.7
 python-igraph = "*"
 faiss-cpu = "1.7.*"
 git = "*"
