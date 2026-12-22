@@ -1,9 +1,0 @@
-# GitHub-only R packages for the `r` environment, installed by `pixi run -e r install-github`
-# at these commits (git ls-remote / installed RemoteSha, 2026-12-21). Change a commit here to update.
-package	repo	subdir	commit
-MuSiC	xuranw/MuSiC		f21fe67f5670d5e9fca0ad7550abaae3423eb59c
-BayesPrism	Danko-Lab/BayesPrism	BayesPrism	19052052a6f30833b27e2148294459b0ba2f923e
-hspe	gjhunt/hspe	lib_hspe	b943377ce1580a26b308274e8d86f71791ac00af
-STACAS	carmonalab/STACAS		ea34e824e17df6316823db0a9b6322af0833e501
-scGate	carmonalab/scGate		9d85fbe49962fd8deb9d7509f37fac203a8be422
-ProjecTILs	carmonalab/ProjecTILs		1159e1778820180fd0233bbfc0d7f296e35bd25f

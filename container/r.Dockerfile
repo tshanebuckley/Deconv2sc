@@ -4,8 +4,8 @@
 FROM ghcr.io/prefix-dev/pixi:0.40.0 AS build
 WORKDIR /app
 COPY pixi.toml pixi.lock pyproject.toml ./
-COPY container/install_github.R container/r_github.tsv container/
-RUN pixi install --locked -e r && pixi run -e r install-github \
+COPY container/install_extra.R container/r_extra.tsv container/
+RUN pixi install --locked -e r && pixi run -e r install-extra \
  && pixi shell-hook -e r -s bash > /shell-hook.sh
 
 FROM ubuntu:24.04

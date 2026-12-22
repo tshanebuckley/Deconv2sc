@@ -68,8 +68,6 @@ r-remotes = "*"
 r-biocmanager = "*"
 r-seurat = ">=5"
 r-seuratobject = ">=5"
-r-cellgeometry = "*"
-r-bisquerna = "*"
 r-nnls = "*"
 r-mcmcpack = "*"
 r-snowfall = "*"
@@ -79,19 +77,18 @@ bioconductor-singlecellexperiment = "*"
 bioconductor-summarizedexperiment = "*"
 bioconductor-biobase = "*"
 bioconductor-limma = "*"
-bioconductor-toast = "*"
 bioconductor-scran = "*"
 bioconductor-biocparallel = "*"
 bioconductor-delayedarray = "*"
 bioconductor-hdf5array = "*"
-bioconductor-ucell = "*"
 procps-ng = "*"   # Nextflow reads task metrics with ps
 git = "*"
 
 [feature.r.tasks]
-# GitHub-only packages (MuSiC, BayesPrism, hspe, STACAS, scGate, ProjecTILs) at the
-# commits in container/r_github.tsv
-install-github = "Rscript container/install_github.R"
+# packages not on conda: CRAN (cellGeometry, BisqueRNA) and Bioconductor (TOAST, UCell) at
+# pinned versions, GitHub (MuSiC, BayesPrism, hspe, STACAS, scGate, ProjecTILs) at pinned
+# commits -- all listed in container/r_extra.tsv
+install-extra = "Rscript container/install_extra.R"
 
 # ---- gen: generative tools (image compass-gen, CUDA) -------------------------
 [feature.gen.system-requirements]

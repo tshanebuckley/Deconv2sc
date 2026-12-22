@@ -1,0 +1,14 @@
+# R packages that conda-forge/bioconda do not carry, installed by `pixi run -e r install-extra`.
+# source: cran (ref = exact version) | bioc (ref = empty: the Bioconductor release for this R) |
+#         github (ref = commit; subdir = package folder inside the repository)
+package	source	repo	subdir	ref
+cellGeometry	cran			0.6.4
+BisqueRNA	cran			1.0.5
+TOAST	bioc			
+UCell	bioc			
+MuSiC	github	xuranw/MuSiC		f21fe67f5670d5e9fca0ad7550abaae3423eb59c
+BayesPrism	github	Danko-Lab/BayesPrism	BayesPrism	19052052a6f30833b27e2148294459b0ba2f923e
+hspe	github	gjhunt/hspe	lib_hspe	b943377ce1580a26b308274e8d86f71791ac00af
+STACAS	github	carmonalab/STACAS		ea34e824e17df6316823db0a9b6322af0833e501
+scGate	github	carmonalab/scGate		9d85fbe49962fd8deb9d7509f37fac203a8be422
+ProjecTILs	github	carmonalab/ProjecTILs		1159e1778820180fd0233bbfc0d7f296e35bd25f
