@@ -107,7 +107,7 @@ TEST_TYPES: dict[str, dict] = {
                                    "pretrain2gan": 50, "inferepochs": 150,
                                    # its source folder (holds genesets/); in the gen container
                                    "source_dir": "/opt/scSemiProfiler"},
-                "bulk2space": {"epochs": 5000, "batch_size": 512, "top_marker_num": 500},
+                "bulk2space": {"fraction_method": "scaden", "fraction_epochs": 128, "epochs": 5000, "batch_size": 512, "top_marker_num": 500},
             },
         },
     },

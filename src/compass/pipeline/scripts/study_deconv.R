@@ -59,7 +59,7 @@ for (lv in unlist(tp$levels)) {
         e <- run_method(m, ref, mbulk, bulk_type, list(
           compass_method = p$compass_method, compass_settings = tp$compass_settings %||% list(),
           work_dir = file.path(tempdir(), paste(lv, rf, dr, tg, m, sep = "_")),
-          method_settings = tp$method_settings %||% list()))
+          method_settings = tp$method_settings %||% list(), cpus = p$test$resources$unit$cpus %||% 1))
         if (!is.null(e) && cohort) e <- dplyr::filter(e, sample %in% colnames(bulk))
         if (!is.null(e)) rows[[length(rows) + 1]] <- dplyr::mutate(e, unit = u, level = lv, reference = rf, draw = dr, target = tg, method = m,
                                                                 bulk_input = if (cohort) "cohort" else "unit")

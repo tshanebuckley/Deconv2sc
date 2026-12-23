@@ -94,7 +94,8 @@ run_bisque <- function(ref, bulk) {
 }
 
 # ---- BayesPrism -------------------------------------------------------------
-run_bayesprism <- function(ref, bulk, s = list()) {
+#' n_cores: method_settings$bayesprism$n_cores, else the CPUs the task was given (cpus).
+run_bayesprism <- function(ref, bulk, s = list(), cpus = 1) {
   g <- intersect(rownames(bulk), rownames(ref$X))
   sc <- t(as.matrix(ref$X[g, ]))
   mix <- t(.dup(bulk[g, , drop = FALSE]))
@@ -108,7 +109,7 @@ run_bayesprism <- function(ref, bulk, s = list()) {
   pr <- BayesPrism::new.prism(reference = sc, mixture = mix, input.type = "count.matrix",
     cell.type.labels = ref$state, cell.state.labels = ref$state, key = NULL,
     outlier.cut = s$outlier_cut %||% 0.01, outlier.fraction = s$outlier_fraction %||% 0.1)
-  bp <- BayesPrism::run.prism(prism = pr, n.cores = s$n_cores %||% 1)
+  bp <- BayesPrism::run.prism(prism = pr, n.cores = as.integer(s$n_cores %||% cpus %||% 1))
   .as_long(.undup(BayesPrism::get.fraction(bp = bp, which.theta = "final", state.or.type = "type")))
 }
 
@@ -164,7 +165,7 @@ run_method <- function(method, ref, bulk, bulk_type, cfg) {
       music_weighted = run_music(ref, bulk, TRUE),
       music_unweighted = run_music(ref, bulk, FALSE),
       bisque = run_bisque(ref, bulk),
-      bayesprism = run_bayesprism(ref, bulk, cfg$method_settings$bayesprism %||% list()),
+      bayesprism = run_bayesprism(ref, bulk, cfg$method_settings$bayesprism %||% list(), cpus = cfg$cpus %||% 1),
       hspe = run_hspe(ref, bulk, cfg$method_settings$hspe %||% list()),
       stop("unknown method ", method)
     ),
