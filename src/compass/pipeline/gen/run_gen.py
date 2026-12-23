@@ -90,11 +90,15 @@ def run_bulk2space(X, genes, cells, meta, unit, level, bm, tp, out: Path):
     #   max_single_cells subsamples the reference (default 5000): set to its size, so
     #     reference_max_per_state decides; ratio_num is unused in this version
     #   predicted_fraction() estimates the target's fractions with Scaden (or "tape"), and
-    #     generates fraction x reference cells x scale_size cells: scale_size gives n_cells
+    #     generates fraction x total x scale_size cells, where total = reference cells x
+    #     (bulk total / reference total): scale_size below makes that n_cells
     m = ov.bulk2single.Bulk2Single(bulk_data=bulk, single_data=ad, celltype_key="state",
                                    max_single_cells=ad.n_obs,
                                    top_marker_num=s.get("top_marker_num", 500), gpu=gpu)
-    m.predicted_fraction(method=s.get("fraction_method", "scaden"), scale_size=tp["n_cells"] / ad.n_obs,
+    # OmicVerse's own total: reference cells x (bulk total / reference total) -> scale to n_cells
+    sc_total = float(ad.X.sum())
+    cell_total = ad.n_obs * float(bulk.mean(axis=1).sum()) / sc_total if sc_total > 0 else ad.n_obs
+    m.predicted_fraction(method=s.get("fraction_method", "scaden"), scale_size=tp["n_cells"] / max(cell_total, 1e-9),
                          epochs=s.get("fraction_epochs", 128), seed=tp["seed"])
     m.bulk_preprocess_lazy()
     m.single_preprocess_lazy()
