@@ -1,0 +1,64 @@
+# ===========================================================================
+#  smoke.yml -- a quick test of every test type, before the full thesis run
+#
+#    pixi run compass study validate smoke.yml
+#    pixi run compass study run      smoke.yml
+#
+#  Same datasets, method settings and execution.yml (Slurm, images) as
+#  study.yml, so it checks the images, Slurm, Nextflow and every method
+#  together. Small on purpose: 3 iMGL conditions, depth 1, 2 cellGeometry
+#  reference draws, short sampling, and short generative training on one
+#  condition (GPU node). The numbers mean nothing: it checks that each step
+#  runs and writes its outputs. Expect about 1-2 hours, mostly queue time.
+#
+#  Outputs: results/smoke/tests/<test id>/ (kept apart from the thesis run).
+#  PATHS: absolute as written, or relative to THIS file.
+# ===========================================================================
+name: smoke
+out_dir: "results"
+execution: "execution.yml"
+compass_method: "../methods/compass.yml"
+
+datasets:
+  imgl: "datasets/imgl.yml"
+
+tests:
+  smoke_deconv:
+    type: heldout_deconv
+    dataset: imgl
+    section: "smoke test: every deconvolution method"
+    params:
+      units: [DMSO, D0, GW3965_30nM]   # 3 conditions, so calibration can rotate
+      levels: [depth1]
+      targets: [bulk, pseudobulk]
+      methods: [cellGeometry, music_weighted, music_unweighted, bisque, bayesprism, hspe]
+      reference_draws: 2
+
+  smoke_calibration:
+    type: calibration
+    dataset: imgl
+    from: smoke_deconv
+    section: "smoke test: calibration"
+    params: {level: depth1, method: cellGeometry, target: bulk}
+
+  smoke_sampling:
+    type: sampling
+    dataset: imgl
+    from: smoke_calibration
+    section: "smoke test: atlas sampling"
+    params: {units: [DMSO, D0, GW3965_30nM], level: depth1, n_cells: 500, seeds: 2}
+
+  smoke_generative:
+    type: generative
+    dataset: imgl
+    section: "smoke test: generative tools (GPU)"
+    params:
+      units: [DMSO]
+      tools: [scsemiprofiler, bulk2space]
+      level: depth1
+      bulk_kind: bulk
+      n_cells: 500
+      compare_with: smoke_sampling
+      tool_settings:            # short training: only checks that each tool runs on the GPU
+        scsemiprofiler: {pretrain1vae: 5, pretrain1gan: 5, pretrain2vae: 2, pretrain2gan: 2, inferepochs: 5}
+        bulk2space: {epochs: 50, fraction_epochs: 10}

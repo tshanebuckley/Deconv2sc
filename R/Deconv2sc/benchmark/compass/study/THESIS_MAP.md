@@ -29,6 +29,13 @@ per-unit outputs are under `units/<unit>/`.
 | Supporting: ovarian bulk types | `S_deconv_hgsoc` | `compass study run study.yml --only S_deconv_hgsoc` | as Benchmark 1, per bulk type |
 | Supporting: ovarian calibration | `S_calibration_hgsoc` | `compass study run study.yml --only S_calibration_hgsoc` | as Benchmark 2 |
 
+## First run on CRC: the smoke test
+
+Before the full study, run `pixi run compass study run smoke.yml` (after `validate`). It runs every
+test type on 3 iMGL conditions, and both generative tools on one condition on a GPU node, through the
+same images, Slurm settings and Nextflow pipeline as `study.yml`. Its numbers mean nothing; if every
+task finishes and `results/smoke/tests/*/summary.md` exist, start the thesis tests below.
+
 ## Before the first run
 
 1. Set every path in `datasets/*.yml` and `execution.yml` (absolute paths are simplest on CRC).
