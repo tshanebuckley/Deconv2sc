@@ -151,6 +151,12 @@ read_cibersortx <- function(dir, unit, level, reference, target) {
 #' Run one method; errors become a warning and an empty result.
 run_method <- function(method, ref, bulk, bulk_type, cfg) {
   t0 <- Sys.time()
+  # Bisque standardises each gene across the bulk samples, so one sample (a pseudo-bulk)
+  # leaves no genes: not applicable, rather than a failure
+  if (method == "bisque" && ncol(bulk) < 2) {
+    say("method bisque skipped: it needs at least 2 bulk samples (here ", ncol(bulk), ")")
+    return(NULL)
+  }
   out <- tryCatch(
     switch(method,
       cellGeometry = run_cellgeometry(ref, bulk, bulk_type, cfg$compass_method,

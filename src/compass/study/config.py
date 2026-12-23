@@ -379,6 +379,9 @@ def load_study(path: Path) -> Study:
             ct = tests.get(cw)
             if not ct or ct["type"] != "sampling" or ct["dataset"] != t["dataset"]:
                 probs.append(f"test {tid}: params.compare_with must name an enabled sampling test on dataset {t['dataset']}")
+        us = t["params"].get("units")
+        if us is not None and (not isinstance(us, list) or not all(isinstance(u, str) for u in us) or not us):
+            probs.append(f"test {tid}: params.units must be a non-empty list of unit names (or left out for all units)")
         cs = t["params"].get("compass_settings")
         if cs is not None:
             if not isinstance(cs, dict) or set(cs) - {"real", "pseudo"}:

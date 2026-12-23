@@ -179,7 +179,9 @@ workflow {
 
     // stage 1: per-unit tests with no upstream
     def unit_tests = channel.fromList(tests.findAll { it.stage == 'unit' }).map { t -> [t.dataset, t] }
+    // params.units (optional) runs a test on those units only, e.g. a quick test run
     def u1_in = unit_tests.combine(units, by: 0)                       // (ds, t, unit)
+        .filter { ds, t, u -> !t.params?.units || (u in t.params.units) }
         .combine(bundles, by: 0)                                       // (ds, t, unit, bundle)
         .map { ds, t, u, b -> [t, u, b, [NO_FILE]] }
 
@@ -204,6 +206,7 @@ workflow {
         .combine(DERIVE.out, by: 0)                                    // (from, t, deriveDir)
         .map { from, t, dd -> [t.dataset, t, dd] }
         .combine(units, by: 0)                                         // (ds, t, dd, unit)
+        .filter { ds, t, dd, u -> !t.params?.units || (u in t.params.units) }
         .combine(bundles, by: 0)
         .map { ds, t, dd, u, b -> [t, u, b, [dd]] }
     UNIT2(u2_in)

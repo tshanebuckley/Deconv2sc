@@ -44,8 +44,8 @@ def read_bundle(d: Path):
 
 def bulk_means(d: Path, bs: pd.DataFrame, kind: str) -> pd.DataFrame:
     b = pd.read_csv(d / "bulk" / f"{kind}.tsv", sep="\t", index_col=0)
-    k = bs[bs.kind == kind]
-    return pd.DataFrame({u: b[k.sample[k.unit == u].tolist()].mean(axis=1) for u in sorted(k.unit.unique())})
+    k = bs[bs["kind"] == kind]
+    return pd.DataFrame({u: b[k["sample"][k["unit"] == u].tolist()].mean(axis=1) for u in sorted(k["unit"].unique())})
 
 
 def write_out(dirp: Path, M, genes, states, log: dict):
@@ -180,7 +180,7 @@ def main():
     out = Path(a.out)
     bundle = Path(a.bundle)
     X, genes, cells, meta, bs = read_bundle(bundle)
-    kind = tp.get("bulk_kind") or sorted(bs.kind.unique())[0]
+    kind = tp.get("bulk_kind") or sorted(bs["kind"].unique())[0]
     bm = bulk_means(bundle, bs, kind)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     for tool in tp["tools"]:

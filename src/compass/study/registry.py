@@ -36,6 +36,9 @@ TEST_TYPES: dict[str, dict] = {
             # every method and the CIBERSORTx inputs use, later draws run only draw_methods
             "reference_draws": 5,
             "draw_methods": ["cellGeometry"],
+            # methods given the whole bulk cohort (all units' samples), not one unit's: Bisque
+            # standardises genes across samples. Flagged as bulk_input = "cohort" in the outputs.
+            "cohort_methods": ["bisque"],
             # cellGeometry deconvolve() settings for this test, over methods/compass.yml's
             # settings.real (sequenced bulk targets) and settings.pseudo (the pseudobulk target),
             # e.g. {real: {convert_bulk: "qqmap", count_space: false}}

@@ -32,6 +32,12 @@ if (t$type == "heldout_deconv") {
     dplyr::group_by(method) |> dplyr::summarise(median_seconds = stats::median(seconds, na.rm = TRUE))
   readr::write_csv(runtime, file.path(out, "runtime.csv"))
   fig_y <- "r2"
+  ci <- if ("bulk_input" %in% names(est)) unique(est$method[est$bulk_input == "cohort"]) else character()
+  notes <- if (length(ci)) c("## Note: different bulk input", "",
+    paste0(paste(ci, collapse = ", "), " standardises genes across bulk samples, so it was given the whole cohort ",
+           "(every unit's samples of that bulk kind; for pseudo-bulk, one pseudo-bulk per unit) with the same held-out ",
+           "reference, and only the held-out unit's estimates were kept. Every other method saw only the held-out unit's samples. ",
+           "Its scores are therefore not a like-for-like comparison: it used the other units' bulk (not their cells) at fit time."), "")
 } else if (t$type == "generative") {
   # score each tool's generated cells, and (compare_with) the sampling arms, on
   # the same genes: the tool's genes x the bundle's, top HVGs of the atlas
@@ -104,8 +110,9 @@ g <- ggplot(sc, aes(.data[[by]], .data[[fig_y]])) +
   theme_bw(base_size = 9) + theme(axis.text.x = element_text(angle = 40, hjust = 1))
 ggsave(file.path(out, "figure.png"), g, width = 10, height = 6, dpi = 200)
 
+if (!exists("notes")) notes <- character()
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Type: ", t$type, "; dataset: ", t$dataset),
-             paste0("Units: ", length(unique(sc$unit))), "", "## Medians across units", "", md_table(med),
+             paste0("Units: ", length(unique(sc$unit))), "", notes, "## Medians across units", "", md_table(med),
              "", paste0("## Paired tests against ", base, " (Wilcoxon, BH within this table)"), "", md_table(tests)),
            file.path(out, "summary.md"))
 say("score: wrote ", nrow(sc), " unit rows, ", nrow(tests), " tests")

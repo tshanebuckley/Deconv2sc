@@ -254,6 +254,10 @@ true proportions), `generative` (scSemiProfiler, Bulk2Space through OmicVerse, o
 execution.yml's `slurm.head` block and submits it; that job runs Nextflow, which submits every task.
 `--here` runs Nextflow in the current shell instead (local runs, debugging); `--dry-run` prints the script.
 
+**A quick test run.** Any test takes `params.units: [<unit>, ...]` to run on those units only
+(a test built on another uses whatever units that one ran). Useful to check every method on two or
+three units before the full run; leave it out for all units.
+
 **Pipeline.** `src/compass/pipeline/study.nf`: PREPARE (one plain-file bundle per dataset) → UNIT
 (per test and held-out unit) → DERIVE (tests built on another test) → UNIT2 (per unit, after DERIVE)
 → SCORE. Each task gets its settings as JSON plus a hash of its code, so `-resume` reruns only what changed.
