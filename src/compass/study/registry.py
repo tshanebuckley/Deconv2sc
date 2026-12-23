@@ -36,7 +36,10 @@ TEST_TYPES: dict[str, dict] = {
             # every method and the CIBERSORTx inputs use, later draws run only draw_methods
             "reference_draws": 5,
             "draw_methods": ["cellGeometry"],
-            "pseudobulk_settings": "pseudobulk",  # COMPASS settings block for pseudo-bulk targets
+            # cellGeometry deconvolve() settings for this test, over methods/compass.yml's
+            # settings.real (sequenced bulk targets) and settings.pseudo (the pseudobulk target),
+            # e.g. {real: {convert_bulk: "qqmap", count_space: false}}
+            "compass_settings": {"real": {}, "pseudo": {}},
             "method_settings": {},  # per-method overrides, e.g. {bayesprism: {n_cores: 4}}
         },
     },

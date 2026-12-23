@@ -369,11 +369,11 @@ def load_run(main_path: Path) -> Run:
         mc = load_yaml(mpath) if mpath else {}
         if name == "COMPASS":
             st = mc.get("settings") or {}
-            miss = [k for k in ("pseudobulk", "bulk") if k not in st]
+            miss = [k for k, old in (("real", "bulk"), ("pseudo", "pseudobulk")) if k not in st and old not in st]
             if miss:
                 raise ConfigError(
                     f"{mpath}: settings.{'/'.join(miss)} missing -- COMPASS needs a "
-                    f"pseudobulk and a bulk settings block"
+                    f"settings.real and a settings.pseudo block"
                 )
         meths.append(
             {

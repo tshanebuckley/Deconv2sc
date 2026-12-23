@@ -16,7 +16,8 @@ fit <- switch(p$method,
     compass_load_deconv2sc(p$deconv2sc_src, use_library = p$method_config$use_library)
     run_compass_fit(bulk,
       markers_rds = normalizePath(getarg("--markers")),
-      opt = p$method_config, bulk_kind = p$bulk_kind %||% "pseudobulk",
+      opt = p$method_config,
+      bulk_type = if (identical(p$bulk_kind, "bulk")) "real" else "pseudo",
       scoring = p$scoring, work_dir = ".", resolution = p$resolution,
       variant = variant
     )

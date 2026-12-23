@@ -24,17 +24,10 @@ use_library: false
 markers: {}                     # e.g. {nsubclass: 25, expfilter: 0.5, cores: 12}
 marker_pipeline: {}             # e.g. {threshold: "otsu", format: "png"}
 
-# deconvolve() settings shared by both bulk kinds
+# deconvolve() settings shared by both bulk types
 deconvolve:
   comp_amount: 1
   group_comp_amount: 0
-  # No bulk conversion: the fit runs in count space (count_space: true) against
-  # the raw-count signature, so the output is in numbers of cells (cellGeometry's
-  # own units) and is kept as such (est_cells) beside the proportions. The
-  # vignette advises convert_bulk OR count_space, not both. "qqmap" (quantile-map
-  # the bulk onto the signature's gene means) puts the output on the reference's
-  # per-cell scale and is no longer used.
-  convert_bulk: "none"
   check_comp: true
   npass: 1
   outlier_method: "cooks"
@@ -42,14 +35,29 @@ deconvolve:
   outlier_quantile: 0.9
   nfolds: 10
   lambda: null
-  count_space: true
   weight_method: "equal"
 
-# What switches with the bulk kind (each overlays `deconvolve`)
+# Settings for each bulk type; each block overlays `deconvolve`. A test can override
+# them for itself with `compass_settings: {real: {...}, pseudo: {...}}` (study.yml).
+#
+#   convert_bulk  "none"  fit the bulk as it is (default)
+#                 "qqmap" quantile-map each bulk sample onto the signature's gene means
+#                         first; output is then on the reference's per-cell scale
+#                 "ref"   convert with a bulk-vs-sc reference (cellGeometry bulk2sc)
+#   count_space   true    fit in count space: output is in numbers of cells
+#                 false   fit in log2 space
+#                 cellGeometry's vignette advises convert_bulk OR count_space, not both.
+#   arith_mean    true    arithmetic means in the signature (matches a sum of cells)
+#                 false   log-space means
+#   use_filter    true    the noise-filtered signature; false = the unfiltered one
 settings:
-  pseudobulk:                   # a SUM of single cells: arithmetic means, no filter
-    use_filter: false
-    arith_mean: true
-  bulk:                         # real bulk: denoised signature, log-space means
-    use_filter: true
-    arith_mean: false
+  real:                         # sequenced bulk RNA-seq
+    convert_bulk: "none"        # count-space fit, output in cells (est_cells)
+    count_space: true
+    arith_mean: false           # log-space means: real bulk is not a sum of cells
+    use_filter: true            # denoised signature
+  pseudo:                       # a SUM of single cells (pseudo-bulk)
+    convert_bulk: "none"        # already on the reference's scale
+    count_space: true
+    arith_mean: true            # a sum of cells matches arithmetic means
+    use_filter: false           # no noise filter: nothing to denoise

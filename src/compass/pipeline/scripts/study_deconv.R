@@ -32,15 +32,15 @@ for (lv in unlist(tp$levels)) {
     for (tg in targets) {
       if (tg == "pseudobulk") {
         bulk <- matrix(Matrix::rowSums(b$X[, ucells, drop = FALSE]), dimnames = list(rownames(b$X), "pseudobulk"))
-        kind <- "pseudobulk"; block <- tp$pseudobulk_settings %||% "pseudobulk"
+        bulk_type <- "pseudo"
       } else {
         s <- b$bulk_samples$sample[b$bulk_samples$unit == u & b$bulk_samples$kind == tg]
         if (!length(s)) next
-        bulk <- b$bulk[[tg]][, s, drop = FALSE]; kind <- "bulk"; block <- "bulk"
+        bulk <- b$bulk[[tg]][, s, drop = FALSE]; bulk_type <- "real"
       }
       for (m in mdraw) {
-        e <- run_method(m, ref, bulk, kind, list(
-          compass_method = p$compass_method, settings_block = block,
+        e <- run_method(m, ref, bulk, bulk_type, list(
+          compass_method = p$compass_method, compass_settings = tp$compass_settings %||% list(),
           work_dir = file.path(tempdir(), paste(lv, rf, dr, tg, m, sep = "_")),
           method_settings = tp$method_settings %||% list()))
         if (!is.null(e)) rows[[length(rows) + 1]] <- dplyr::mutate(e, unit = u, level = lv, reference = rf, draw = dr, target = tg, method = m)

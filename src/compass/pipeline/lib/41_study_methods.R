@@ -4,7 +4,8 @@
 # Every method takes the same inputs and returns the same table:
 #   ref   list(X = genes x cells raw counts, state = labels, subject = donors/units)
 #   bulk  genes x samples matrix (counts or TPM, as the dataset gives it)
-#   kind  "bulk" or "pseudobulk" (cellGeometry picks its settings block from it)
+#   bulk_type  "real" (sequenced bulk) or "pseudo" (summed single cells); cellGeometry
+#              takes its settings$real / settings$pseudo block from it
 # -> tibble(sample, state, est), est summing to 1 per sample; cellGeometry also
 #    returns est_cells (its estimate in numbers of cells; NA for other methods).
 # Methods that need several reference subjects get the reference units as
@@ -56,13 +57,13 @@ ref_subjects <- function(rc, reference, seed = 1) {
 .undup <- function(m) m[!grepl("__dup$", rownames(m)), , drop = FALSE]
 
 # ---- cellGeometry (COMPASS) -------------------------------------------------
-run_cellgeometry <- function(ref, bulk, kind, opt, settings_block, work_dir) {
+run_cellgeometry <- function(ref, bulk, bulk_type, opt, overrides, work_dir) {
   dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
   md <- data.frame(state = ref$state, row.names = colnames(ref$X))
   so <- SeuratObject::CreateSeuratObject(counts = ref$X, meta.data = md)
   mk <- do.call(build_cell_markers, c(list(so, label = "state", cores = 1, verbose = FALSE), opt$markers %||% list()))
   mkf <- file.path(work_dir, "markers.rds"); saveRDS(mk, mkf)
-  invisible(capture.output(run_compass_fit(.dup(bulk), mkf, opt, settings_block, scoring = list(), work_dir = work_dir)))
+  invisible(capture.output(run_compass_fit(.dup(bulk), mkf, opt, bulk_type = bulk_type, scoring = list(), work_dir = work_dir, overrides = overrides)))
   x <- .undup(as.matrix(utils::read.csv(file.path(work_dir, "compass/cell_counts.csv"), row.names = 1, check.names = FALSE)))
   # proportions for scoring, plus cellGeometry's own output in numbers of cells
   dplyr::mutate(.as_long(x), est_cells = as.vector(x))
@@ -148,11 +149,12 @@ read_cibersortx <- function(dir, unit, level, reference, target) {
 }
 
 #' Run one method; errors become a warning and an empty result.
-run_method <- function(method, ref, bulk, kind, cfg) {
+run_method <- function(method, ref, bulk, bulk_type, cfg) {
   t0 <- Sys.time()
   out <- tryCatch(
     switch(method,
-      cellGeometry = run_cellgeometry(ref, bulk, kind, cfg$compass_method, cfg$settings_block, cfg$work_dir),
+      cellGeometry = run_cellgeometry(ref, bulk, bulk_type, cfg$compass_method,
+                                      cfg$compass_settings[[bulk_type]] %||% list(), cfg$work_dir),
       music_weighted = run_music(ref, bulk, TRUE),
       music_unweighted = run_music(ref, bulk, FALSE),
       bisque = run_bisque(ref, bulk),

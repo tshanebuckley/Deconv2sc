@@ -379,14 +379,26 @@ def load_study(path: Path) -> Study:
             ct = tests.get(cw)
             if not ct or ct["type"] != "sampling" or ct["dataset"] != t["dataset"]:
                 probs.append(f"test {tid}: params.compare_with must name an enabled sampling test on dataset {t['dataset']}")
+        cs = t["params"].get("compass_settings")
+        if cs is not None:
+            if not isinstance(cs, dict) or set(cs) - {"real", "pseudo"}:
+                probs.append(f"test {tid}: params.compass_settings takes only `real:` and `pseudo:` blocks")
+            else:
+                for bt, v in cs.items():
+                    v = v or {}
+                    if not isinstance(v, dict):
+                        probs.append(f"test {tid}: params.compass_settings.{bt} must be a mapping")
+                    elif v.get("convert_bulk", "none") not in ("none", "qqmap", "ref"):
+                        probs.append(f"test {tid}: params.compass_settings.{bt}.convert_bulk must be none, qqmap or ref")
         _check_test_params(tid, t, datasets.get(t["dataset"]), probs)
 
     comp_cfg = rel(path, s["compass_method"]) if s.get("compass_method") else None
     comp = load_yaml(comp_cfg) if comp_cfg else {}
     if comp_cfg:
         st = comp.get("settings") or {}
-        if not {"bulk", "pseudobulk"} <= set(st):
-            probs.append(f"{comp_cfg}: settings needs both a bulk and a pseudobulk block")
+        miss = [k for k, old in (("real", "bulk"), ("pseudo", "pseudobulk")) if k not in st and old not in st]
+        if miss:
+            probs.append(f"{comp_cfg}: settings needs a real and a pseudo block (missing: {', '.join(miss)})")
     src = comp.get("deconv2sc_src")
     d2 = rel(comp_cfg, src) if (src and comp_cfg) else default_deconv2sc_src()
     if any("cellGeometry" in (t["params"].get("methods") or []) for t in tests.values()):

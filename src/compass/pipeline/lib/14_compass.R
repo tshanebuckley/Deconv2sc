@@ -97,19 +97,32 @@ compass_bulk_dir <- function(bulk_counts, dir) {
   dir
 }
 
-#' deconvolve() settings for a bulk kind: `deconvolve` overlaid with
-#' settings$pseudobulk or settings$bulk.
-compass_settings <- function(opt, bulk_kind = c("pseudobulk", "bulk")) {
-  bulk_kind <- match.arg(bulk_kind)
-  s <- opt$settings[[bulk_kind]]
-  if (is.null(s)) stop("COMPASS: the method config has no settings$", bulk_kind)
-  utils::modifyList(opt$deconvolve %||% list(), s)
+#' The bulk being deconvolved: "real" (sequenced bulk RNA-seq) or "pseudo"
+#' (a sum of single cells). The older names "bulk" and "pseudobulk" are accepted.
+compass_bulk_type <- function(bulk_type) {
+  if (missing(bulk_type) || length(bulk_type) != 1 || is.na(bulk_type)) {
+    stop("COMPASS: bulk_type must be \"real\" or \"pseudo\"")
+  }
+  t <- unname(c(real = "real", bulk = "real", pseudo = "pseudo", pseudobulk = "pseudo")[bulk_type])
+  if (is.na(t)) stop("COMPASS: bulk_type must be \"real\" or \"pseudo\", not \"", bulk_type, "\"")
+  t
+}
+
+#' deconvolve() settings for one bulk type: `deconvolve` (shared), overlaid with
+#' settings$real or settings$pseudo (older configs: settings$bulk / settings$pseudobulk),
+#' overlaid with `overrides` (a test's own settings for that type).
+compass_settings <- function(opt, bulk_type, overrides = list()) {
+  bulk_type <- compass_bulk_type(bulk_type)
+  legacy <- c(real = "bulk", pseudo = "pseudobulk")[[bulk_type]]
+  s <- opt$settings[[bulk_type]] %||% opt$settings[[legacy]]
+  if (is.null(s)) stop("COMPASS: the method config has no settings$", bulk_type)
+  utils::modifyList(utils::modifyList(opt$deconvolve %||% list(), s), overrides %||% list())
 }
 
 .compass_fit <- function(markers_rds, bulk_dir, d, path = NA, verbose = TRUE) {
   say(sprintf(
-    "COMPASS: deconvolve(use_filter=%s, arith_mean=%s, weight_method='%s')",
-    d$use_filter, d$arith_mean, d$weight_method %||% "equal"
+    "COMPASS: deconvolve(convert_bulk='%s', count_space=%s, use_filter=%s, arith_mean=%s, weight_method='%s')",
+    d$convert_bulk %||% "none", d$count_space %||% TRUE, d$use_filter, d$arith_mean, d$weight_method %||% "equal"
   ))
   deconvolve(
     cell_markers = markers_rds, bulk_data_dir = bulk_dir, path = path,
@@ -210,19 +223,25 @@ compass_uncertainty <- function(fit, point, level = 0.95, type = "var.e") {
 #' Fit one bulk with a prebuilt signature.
 #' @param bulk_kind "pseudobulk" | "bulk" -- picks the deconvolve() settings
 #' @param variant   the name the fit is reported under ("COMPASS", "COMPASS_sm")
-run_compass_fit <- function(bulk_counts, markers_rds, opt, bulk_kind, scoring, work_dir,
-                            resolution = "?", variant = "COMPASS") {
+#' One COMPASS fit.
+#' @param bulk_type "real" (sequenced bulk) or "pseudo" (summed single cells): picks
+#'   the method config's settings$real or settings$pseudo block. Required.
+#' @param overrides deconvolve() settings that replace the config's for this fit.
+run_compass_fit <- function(bulk_counts, markers_rds, opt, bulk_type, scoring, work_dir,
+                            resolution = "?", variant = "COMPASS", overrides = list()) {
   t0 <- Sys.time()
+  bulk_type <- compass_bulk_type(bulk_type)
+  bulk_kind <- c(real = "bulk", pseudo = "pseudobulk")[[bulk_type]]   # name kept in the fit record
   mk <- readRDS(markers_rds)
   mg <- unique(unlist(mk$geneset))
   cov <- mean(mg %in% rownames(bulk_counts))
   say(sprintf(
     "%s[%s]: %s settings; %.1f%% of %d signature genes present in the bulk",
-    variant, resolution, bulk_kind, 100 * cov, length(mg)
+    variant, resolution, paste(bulk_type, "bulk"), 100 * cov, length(mg)
   ))
   if (cov < 0.5) warning("COMPASS: under half the signature genes are in the bulk")
 
-  d <- compass_settings(opt, bulk_kind)
+  d <- compass_settings(opt, bulk_type, overrides)
   bulk_dir <- compass_bulk_dir(bulk_counts, file.path(work_dir, "bulk"))
   out_path <- file.path(work_dir, "compass")
   dir.create(out_path, showWarnings = FALSE, recursive = TRUE)
@@ -233,7 +252,7 @@ run_compass_fit <- function(bulk_counts, markers_rds, opt, bulk_kind, scoring, w
     type  = scoring$se_type %||% "var.e"
   )
   list(
-    method = variant, resolution = resolution, bulk_kind = bulk_kind, settings = d,
+    method = variant, resolution = resolution, bulk_type = bulk_type, bulk_kind = bulk_kind, settings = d,
     props = as_abundance(point, samples = colnames(bulk_counts), method = variant),
     se = unc$se, lower = unc$lower, upper = unc$upper, se_type = unc$type, rdf = unc$rdf,
     markers_rds = markers_rds, signature_gene_coverage = cov, fit = fit,

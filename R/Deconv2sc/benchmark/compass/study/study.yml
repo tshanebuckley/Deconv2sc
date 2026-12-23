@@ -37,6 +37,9 @@ tests:
       targets: [bulk, pseudobulk]
       methods: [cellGeometry, music_weighted, music_unweighted, bisque, bayesprism, hspe]
       reference_draws: 5          # cellGeometry gets 5 independent reference draws; other methods draw 1
+      # cellGeometry settings per bulk type, over methods/compass.yml settings.real / .pseudo;
+      # {} = as configured there. e.g. real: {convert_bulk: "qqmap", count_space: false}
+      compass_settings: {real: {}, pseudo: {}}
       # add cibersortx once datasets/imgl.yml external.cibersortx points at its results
 
   B1_deconv_cortex:
