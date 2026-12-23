@@ -28,12 +28,13 @@ marker_pipeline: {}             # e.g. {threshold: "otsu", format: "png"}
 deconvolve:
   comp_amount: 1
   group_comp_amount: 0
-  # Calibrate the bulk to the single-cell reference by quantile-mapping each
-  # sample's log expression onto the signature's gene means (cellGeometry
-  # "qqmap"). Uses only the bulk and the reference, so it runs the same on
-  # real bulk. Output is then on the reference's per-cell scale: read
-  # proportions only; absolute cell counts are not identifiable (LIMITATIONS.md).
-  convert_bulk: "qqmap"
+  # No bulk conversion: the fit runs in count space (count_space: true) against
+  # the raw-count signature, so the output is in numbers of cells (cellGeometry's
+  # own units) and is kept as such (est_cells) beside the proportions. The
+  # vignette advises convert_bulk OR count_space, not both. "qqmap" (quantile-map
+  # the bulk onto the signature's gene means) puts the output on the reference's
+  # per-cell scale and is no longer used.
+  convert_bulk: "none"
   check_comp: true
   npass: 1
   outlier_method: "cooks"

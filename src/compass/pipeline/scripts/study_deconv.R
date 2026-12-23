@@ -4,7 +4,7 @@
 # For each level x reference x target (bulk kinds, pseudo-bulk) x method:
 #   reference cells (states >= min_cells, <= max_per_state each), then the method.
 # reference_draws: draw 1 runs every method; draws 2..n run only draw_methods (cellGeometry).
-# Writes: estimates.csv (unit, level, reference, draw, target, sample, method, state, est, seconds)
+# Writes: estimates.csv (unit, level, reference, draw, target, sample, method, state, est, est_cells, seconds)
 #         truth.csv     (unit, level, state, prop) -- single-cell proportions of this unit
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
 lib_source(c("14_compass.R", "22_coverage.R", "40_study_io.R", "41_study_methods.R"))
@@ -54,6 +54,7 @@ for (lv in unlist(tp$levels)) {
   }
 }
 est <- dplyr::bind_rows(rows)
+if (nrow(est) && !"est_cells" %in% names(est)) est$est_cells <- NA_real_
 readr::write_csv(est, file.path(out, "estimates.csv"))
 readr::write_csv(dplyr::bind_rows(truth), file.path(out, "truth.csv"))
 say("deconv: unit ", u, " wrote ", nrow(est), " estimates")

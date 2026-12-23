@@ -5,7 +5,8 @@
 #   ref   list(X = genes x cells raw counts, state = labels, subject = donors/units)
 #   bulk  genes x samples matrix (counts or TPM, as the dataset gives it)
 #   kind  "bulk" or "pseudobulk" (cellGeometry picks its settings block from it)
-# -> tibble(sample, state, est), est summing to 1 per sample.
+# -> tibble(sample, state, est), est summing to 1 per sample; cellGeometry also
+#    returns est_cells (its estimate in numbers of cells; NA for other methods).
 # Methods that need several reference subjects get the reference units as
 # subjects (held-out / full) or three random pseudo-subjects (own).
 # ---------------------------------------------------------------------------
@@ -62,8 +63,9 @@ run_cellgeometry <- function(ref, bulk, kind, opt, settings_block, work_dir) {
   mk <- do.call(build_cell_markers, c(list(so, label = "state", cores = 1, verbose = FALSE), opt$markers %||% list()))
   mkf <- file.path(work_dir, "markers.rds"); saveRDS(mk, mkf)
   invisible(capture.output(run_compass_fit(.dup(bulk), mkf, opt, settings_block, scoring = list(), work_dir = work_dir)))
-  x <- as.matrix(utils::read.csv(file.path(work_dir, "compass/cell_counts.csv"), row.names = 1, check.names = FALSE))
-  .as_long(.undup(x))
+  x <- .undup(as.matrix(utils::read.csv(file.path(work_dir, "compass/cell_counts.csv"), row.names = 1, check.names = FALSE)))
+  # proportions for scoring, plus cellGeometry's own output in numbers of cells
+  dplyr::mutate(.as_long(x), est_cells = as.vector(x))
 }
 
 # ---- MuSiC (weighted = Est.prop.weighted, unweighted = Est.prop.allgene) ----

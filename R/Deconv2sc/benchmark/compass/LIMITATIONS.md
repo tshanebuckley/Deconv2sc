@@ -3,15 +3,17 @@
 Numbers are from the STAD and HNSC 10x runs (December 2026); files under
 `census_run/results/` on the analysis machine.
 
-1. **Absolute cell counts are not identifiable from bulk.** COMPASS returns
+1. **Absolute cell counts depend on bulk depth.** COMPASS returns
    abundances in units of the reference's per-cell expression, so a count is
-   only right when the bulk's per-cell depth matches the reference. Real bulk
-   has no per-cell depth. The pipeline therefore calibrates each bulk sample to
-   the reference by quantile mapping (`convert_bulk: "qqmap"`) and reports
-   proportions only. With qqmap, proportion R2 moved by -0.07 to +0.07 against
-   no conversion (calibration_qqmap.csv); totals fall to the reference's
-   per-cell scale (about 1e-4 of the true cells), so cell-count metrics do not
-   apply.
+   only right when the bulk's per-cell depth matches the reference. The
+   pipeline fits in count space with no bulk conversion (`convert_bulk:
+   "none"`, `count_space: true`, as cellGeometry's vignette advises: one or the
+   other) and keeps these counts (`est_cells`) beside the proportions it scores.
+   Real bulk has no per-cell depth, so read `est_cells` as relative abundance
+   on the reference's scale, comparable within a bulk kind, not as true cell
+   numbers. An earlier setting, quantile mapping (`qqmap`), moved proportion R2
+   by -0.07 to +0.07 against no conversion (calibration_qqmap.csv) and put
+   totals on the reference's per-cell scale (about 1e-4 of the true cells).
 2. **Counts are inflated even at matched depth.** On pseudo-bulk built from the
    same TCM cells as the signature (depth factor 1), estimated/true cells was
    1.15-1.66. The pseudo-bulk truth is right: `simulate_bulk(times = 3)` draws

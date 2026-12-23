@@ -56,8 +56,8 @@ unit_scores <- function(est, truth, keys) {
 collapse_draws <- function(est) {
   if (!"draw" %in% names(est)) return(est)
   est |>
-    dplyr::group_by(dplyr::across(-dplyr::any_of(c("draw", "est", "seconds")))) |>
-    dplyr::summarise(est = mean(est), n_draws = dplyr::n(), .groups = "drop")
+    dplyr::group_by(dplyr::across(-dplyr::any_of(c("draw", "est", "est_cells", "seconds")))) |>
+    dplyr::summarise(est = mean(est), est_cells = mean(est_cells), n_draws = dplyr::n(), .groups = "drop")
 }
 
 #' Paired Wilcoxon of `arm` against `base` in column `by`, per group; for each
