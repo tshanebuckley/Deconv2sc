@@ -265,6 +265,6 @@ three units before the full run; leave it out for all units.
 **Environments and images.** `pixi.toml` defines `default` (CLI, Nextflow, linters), `r` and `gen`.
 `.github/workflows/containers.yml` builds `compass-r` and `compass-gen` from `pixi.lock` on a version
 tag and pushes them to GHCR; its manual run also makes a fresh `pixi.lock` to download and commit.
-R packages conda lacks (CRAN, Bioconductor, GitHub) are pinned in `container/r_extra.tsv`.
+R packages conda lacks (CRAN, GitHub) are pinned in `container/r_extra.tsv`; their dependencies come from conda (pixi.toml).
 
 **Tests.** `pixi run test-stub-study` runs every test type's stub through Nextflow with no data.
