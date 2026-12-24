@@ -6,7 +6,9 @@ tsv <- file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE)
 pk <- utils::read.delim(tsv, comment.char = "#", colClasses = "character", na.strings = character())
 options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 3600)
 repos <- BiocManager::repositories()
-have <- function(p) tryCatch(utils::packageDescription(p), error = function(e) NULL)
+# the installed package's DESCRIPTION, or NULL if it is not installed (packageDescription()
+# returns NA with a warning, not an error, for a missing package)
+have <- function(p) if (nzchar(system.file(package = p))) utils::packageDescription(p) else NULL
 for (i in seq_len(nrow(pk))) {
   x <- pk[i, ]; d <- have(x$package)
   if (x$source == "cran") {
