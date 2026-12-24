@@ -1,7 +1,7 @@
 # compass-r: the R steps of `compass study`, from the locked pixi `r` environment.
 #   built by .github/workflows/containers.yml on a version tag -> ghcr.io/<owner>/compass-r:<tag>
 # The pipeline code is not baked in: the compass CLI binds it at run time.
-FROM ghcr.io/prefix-dev/pixi:0.40.0 AS build
+FROM ghcr.io/prefix-dev/pixi:0.87.0 AS build
 WORKDIR /app
 COPY pixi.toml pixi.lock pyproject.toml ./
 COPY container/install_extra.R container/r_extra.tsv container/

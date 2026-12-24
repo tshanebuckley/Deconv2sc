@@ -1,6 +1,6 @@
 # compass-gen: scSemiProfiler and Bulk2Space (OmicVerse) on CUDA, from the locked pixi `gen` environment.
 #   built by .github/workflows/containers.yml -> ghcr.io/<owner>/compass-gen:<tag>; run with apptainer --nv.
-FROM ghcr.io/prefix-dev/pixi:0.40.0 AS build
+FROM ghcr.io/prefix-dev/pixi:0.87.0 AS build
 ARG SCSEMIPROFILER_COMMIT=07cf142a820f6708da3e98e2bdc136ac04e07abb
 WORKDIR /app
 COPY pixi.toml pixi.lock pyproject.toml ./
