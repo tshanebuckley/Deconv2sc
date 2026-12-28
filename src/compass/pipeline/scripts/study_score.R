@@ -68,23 +68,26 @@ if (t$type == "heldout_deconv") {
       ls <- as.matrix(lognorm(gm[G, , drop = FALSE]))
       # realism on all shared genes, against half of the real cells; samples cut to the other half's size
       R_rz <- X[G0, halves$ref]; hv_rz <- top_hvgs(R_rz, rz$hvgs); n_rz <- min(length(halves$ceiling), ncol(gm))
-      rzm <- function(M, arm, seed) {
-        r <- realism_metrics(M, R_rz, hv_rz, gsets, unlist(rz$ks), rz$npc, rz$quantile)
+      wi <- isTRUE(rz$pathway_within)
+      R_st <- if (wi) meta[[lv]][match(halves$ref, meta$cell)] else NULL
+      rzm <- function(M, arm, seed, states = NULL) {
+        r <- realism_metrics(M, R_rz, hv_rz, gsets, unlist(rz$ks), rz$npc, rz$quantile,
+                             S_states = if (wi) states else NULL, R_states = R_st)
         if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, genes = tool, arm = arm, seed = seed)
         r$summary
       }
       gcols <- realism_subset(seq_len(ncol(gm)), n_rz)
-      rows[[length(rows) + 1]] <- dplyr::mutate(rzm(X[G0, realism_subset(halves$ceiling, n_rz)], "real_split", 1L),
+      rows[[length(rows) + 1]] <- dplyr::mutate({ cc <- realism_subset(halves$ceiling, n_rz); rzm(X[G0, cc], "real_split", 1L, meta[[lv]][match(cc, meta$cell)]) },
                                                 unit = u, level = lv, arm = "real_split", seed = 1L, genes = tool)
       rows[[length(rows) + 1]] <- dplyr::mutate(dplyr::bind_cols(cell_metrics(ls, obs$state, lr, sr, am, Matrix::rowSums(gm[G0, ]), bulk_u),
-                                                                 rzm(gm[G0, gcols, drop = FALSE], tool, 1L)),
+                                                                 rzm(gm[G0, gcols, drop = FALSE], tool, 1L, obs$state[gcols])),
                                                 unit = u, level = lv, arm = tool, seed = 1, genes = tool)
       for (cd in cmp[basename(cmp) == u]) for (sf in list.files(file.path(cd, "samples"), full.names = TRUE)) {
         cells <- readLines(sf); arm <- sub("__.*$", "", basename(sf)); seed <- as.integer(sub("^.*__([0-9]+)\\.txt$", "\\1", basename(sf)))
         ls2 <- as.matrix(lognorm(X[G, cells]))
         rows[[length(rows) + 1]] <- dplyr::mutate(dplyr::bind_cols(cell_metrics(ls2, meta[[lv]][match(cells, meta$cell)], lr, sr, am,
                                                                                 Matrix::rowSums(X[G0, cells]), bulk_u),
-                                                                   rzm(X[G0, realism_subset(cells, n_rz, seed)], arm, seed)),
+                                                                   { cc <- realism_subset(cells, n_rz, seed); rzm(X[G0, cc], arm, seed, meta[[lv]][match(cc, meta$cell)]) }),
                                                   unit = u, level = lv, arm = arm, seed = seed, genes = tool)
       }
     }

@@ -79,9 +79,12 @@ halves <- split_real(real, seed = sum(utf8ToInt(u)))
 g_rz <- rownames(X)[Matrix::rowSums(X[, real, drop = FALSE] != 0) > 0]   # genes expressed in the unit
 R_rz <- X[g_rz, halves$ref]; hv_rz <- top_hvgs(R_rz, rz$hvgs)
 rz_rows <- list(); pw_rows <- list(); n_rz <- min(length(halves$ceiling), tp$n_cells)
+wi <- isTRUE(rz$pathway_within)   # pathway covariance within each state (multi-cell-type tissue)
+R_st <- if (wi) meta[[lv]][match(halves$ref, meta$cell)] else NULL
 score_rz <- function(cells, arm, seed) {
-  r <- realism_metrics(X[g_rz, realism_subset(cells, n_rz, seed)], R_rz, hv_rz, gsets,
-                       unlist(rz$ks), rz$npc, rz$quantile)
+  cs <- realism_subset(cells, n_rz, seed)
+  r <- realism_metrics(X[g_rz, cs], R_rz, hv_rz, gsets, unlist(rz$ks), rz$npc, rz$quantile,
+                       S_states = if (wi) meta[[lv]][match(cs, meta$cell)] else NULL, R_states = R_st)
   rz_rows[[length(rz_rows) + 1]] <<- dplyr::mutate(r$summary, unit = u, level = lv, arm = arm, seed = seed)
   if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, arm = arm, seed = seed)
 }

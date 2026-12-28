@@ -112,18 +112,20 @@ tests:
           # https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp#H and put
           # it here; path absolute or relative to this file. null skips pathways.
           file: gene_sets/h.all.symbols.gmt
-          sets: []            # empty = all 50 Hallmark sets
-        highlight:            # shown in summary.md; all sets are in realism_pathways.csv
-          - HALLMARK_CHOLESTEROL_HOMEOSTASIS     # LXR agonists GW3965 / T0901317
-          - HALLMARK_INFLAMMATORY_RESPONSE
-          - HALLMARK_INTERFERON_ALPHA_RESPONSE
-          - HALLMARK_INTERFERON_GAMMA_RESPONSE
-          - HALLMARK_TNFA_SIGNALING_VIA_NFKB
-          - HALLMARK_IL6_JAK_STAT3_SIGNALING
-          - HALLMARK_COMPLEMENT
-          - HALLMARK_OXIDATIVE_PHOSPHORYLATION
-          - HALLMARK_FATTY_ACID_METABOLISM
-          - HALLMARK_MTORC1_SIGNALING
+          # iMGL "Hallmark core": the axes the LXR agonists and iMGL states move
+          # (lipid metabolism up; cell cycle, inflammation down: Ramaswami 2024)
+          sets:
+            - HALLMARK_CHOLESTEROL_HOMEOSTASIS     # LXR targets (ABCA1, ABCG1)
+            - HALLMARK_FATTY_ACID_METABOLISM
+            - HALLMARK_INFLAMMATORY_RESPONSE
+            - HALLMARK_TNFA_SIGNALING_VIA_NFKB
+            - HALLMARK_INTERFERON_ALPHA_RESPONSE
+            - HALLMARK_INTERFERON_GAMMA_RESPONSE
+            - HALLMARK_OXIDATIVE_PHOSPHORYLATION
+            - HALLMARK_MTORC1_SIGNALING
+          builtin: [seurat_cc_2019]   # Tirosh 2016 S-phase and G2/M lists, from Seurat
+        highlight: []         # empty = all scored sets appear in summary.md
+        pathway_within: false # monoculture: covariance across all cells of the condition
         ks: [10, 15, 30]
 
   B3_generative_imgl:
@@ -136,6 +138,25 @@ tests:
       bulk_kind: bulk
       compare_with: B3_sampling_imgl   # rescore the sampling arms on each tool's genes
       realism: *realism                # same realism settings as the sampling test
+
+  B3_sampling_cortex:
+    enabled: false               # needs the cortex snRNA-seq folder and a calibration test on cortex
+    type: sampling
+    dataset: cortex
+    from: B2_calibration_cortex_rnascope
+    section: "Benchmark 3: atlas sampling (cortex)"
+    params:
+      level: depth1
+      n_cells: 2000
+      seeds: 5
+      realism:
+        gene_sets:
+          file:
+            - gene_sets/h.all.symbols.gmt          # same 8 Hallmark sets as iMGL
+            - gene_sets/green2024_dlpfc_states.gmt # DLPFC subpopulation markers (see gene_sets/README.md)
+          sets: []              # empty = every set in both files
+        pathway_within: true    # covariance within each cell type at `level`, not across them
+        ks: [10, 15, 30]
 
   # ---- Supporting material: tumours ----------------------------------------
   S_deconv_brca14:

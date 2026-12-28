@@ -26,9 +26,15 @@ REALISM_DEFAULTS = {
         # study file. MSigDB Hallmark, human symbols (free login):
         # https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp#H
         # null skips pathway covariance.
-        "file": None,
-        "sets": [],  # set names to score; empty = every set in the file
+        "file": None,  # a path or a list of paths
+        "sets": [],  # set names to score from the GMT files; empty = every set in them
+        # built-in sets: seurat_cc_2019 = Tirosh 2016 S-phase and G2/M lists (Seurat)
+        "builtin": [],
     },
+    # Score pathway covariance within each state (the test's level) instead of across
+    # all cells. Use for multi-cell-type tissue (cortex), where composition, scored
+    # elsewhere, would otherwise dominate; leave false for a monoculture (iMGL).
+    "pathway_within": False,
     "highlight": [],  # gene sets shown in summary.md (all are in realism_pathways.csv)
     "ks": [10, 15, 30],  # neighbourhood sizes for the kNN overlap
     "npc": 50,  # PCs of the shared space, fitted on the real reference half

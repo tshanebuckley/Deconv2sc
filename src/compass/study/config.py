@@ -288,14 +288,25 @@ def _resolve_realism(tid: str, study_path: Path, rz: Any, probs: list[str], warn
     rz = dict(rz)
     gs = dict(rz.get("gene_sets") or {})
     f = gs.get("file")
-    if f:
-        fp = rel(study_path, f)
+    files = [f] if isinstance(f, str) else (f or [])
+    if not isinstance(files, list) or not all(isinstance(x, str) for x in files):
+        probs.append(f"test {tid}: params.realism.gene_sets.file must be a path or a list of paths")
+        files = []
+    out = []
+    for x in files:
+        fp = rel(study_path, x)
         if not fp.exists():
             probs.append(f"test {tid}: params.realism.gene_sets.file not found: {fp} "
-                         "(download the GMT, or set it to null to skip pathway covariance)")
-        gs["file"] = str(fp)
-    else:
-        warns.append(f"test {tid}: params.realism.gene_sets.file is not set; pathway covariance is not scored")
+                         "(download the GMT, or set it to null to skip it)")
+        out.append(str(fp))
+    gs["file"] = out
+    bi = gs.get("builtin") or []
+    if not isinstance(bi, list) or set(bi) - {"seurat_cc_2019"}:
+        probs.append(f"test {tid}: params.realism.gene_sets.builtin takes only: seurat_cc_2019")
+    if not out and not bi:
+        warns.append(f"test {tid}: no gene sets (realism.gene_sets.file / builtin); pathway covariance is not scored")
+    if not isinstance(rz.get("pathway_within", False), bool):
+        probs.append(f"test {tid}: params.realism.pathway_within must be true or false")
     if not isinstance(gs.get("sets", []), list):
         probs.append(f"test {tid}: params.realism.gene_sets.sets must be a list")
     rz["gene_sets"] = gs
