@@ -3,12 +3,13 @@
 #   Rscript study_score.R --params params.json --bundle bundle --units dir --out dir
 # heldout_deconv: per-unit R2 / RMSE / r for every level x reference x target x
 #   method; medians; paired Wilcoxon of each method against cellGeometry.
-# sampling, generative: per-unit cell metrics (written by the unit step);
-#   medians; paired Wilcoxon against the test's base arm.
+# sampling, generative: per-unit cell metrics and realism metrics (44_realism.R;
+#   arm real_split is the real-versus-real ceiling); medians; paired Wilcoxon
+#   against the test's base arm; realism_pathways.csv (median per arm x gene set).
 # Writes scores.csv (one row per unit and setting), medians.csv, tests.csv,
 # summary.md and figure.png.
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
-lib_source(c("40_study_io.R", "42_study_score.R"))
+lib_source(c("40_study_io.R", "42_study_score.R", "44_realism.R"))
 suppressPackageStartupMessages(library(ggplot2))
 
 p <- PARAMS; t <- p$test; out <- getarg("--out")
@@ -45,7 +46,8 @@ if (t$type == "heldout_deconv") {
   cmp <- list.dirs(getarg("--compare", "compare"), recursive = FALSE)
   kind <- t$params$bulk_kind %||% names(b$bulk)[1]
   bsamp <- b$bulk_samples[b$bulk_samples$kind == kind, ]
-  rows <- list()
+  rows <- list(); pw_rows <- list()
+  rz <- t$params$realism; gsets <- read_gene_sets(rz$gene_sets)
   for (d in ud) {
     u <- basename(d)
     atl <- meta$cell[meta$unit != u & !is.na(meta[[lv]])]
@@ -53,6 +55,7 @@ if (t$type == "heldout_deconv") {
     real <- meta$cell[meta$unit == u & !is.na(meta[[lv]])]
     if (length(real) > 3000) real <- sample(real, 3000)
     bulk_u <- rowMeans(b$bulk[[kind]][, bsamp$sample[bsamp$unit == u], drop = FALSE])
+    halves <- split_real(real, seed = sum(utf8ToInt(u)))
     for (tool in basename(list.dirs(d, recursive = FALSE))) {
       f <- file.path(d, tool, "matrix.mtx.gz"); if (!file.exists(f)) next
       gm <- Matrix::t(as(Matrix::readMM(f), "CsparseMatrix"))
@@ -63,32 +66,50 @@ if (t$type == "heldout_deconv") {
       lr <- as.matrix(lognorm(X[G, real])); sr <- meta[[lv]][match(real, meta$cell)]
       am <- Matrix::rowMeans(lognorm(X[G, sub]))
       ls <- as.matrix(lognorm(gm[G, , drop = FALSE]))
-      rows[[length(rows) + 1]] <- dplyr::mutate(cell_metrics(ls, obs$state, lr, sr, am, Matrix::rowSums(gm[G0, ]), bulk_u),
+      # realism on all shared genes, against half of the real cells; samples cut to the other half's size
+      R_rz <- X[G0, halves$ref]; hv_rz <- top_hvgs(R_rz, rz$hvgs); n_rz <- min(length(halves$ceiling), ncol(gm))
+      rzm <- function(M, arm, seed) {
+        r <- realism_metrics(M, R_rz, hv_rz, gsets, unlist(rz$ks), rz$npc, rz$quantile)
+        if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, genes = tool, arm = arm, seed = seed)
+        r$summary
+      }
+      gcols <- realism_subset(seq_len(ncol(gm)), n_rz)
+      rows[[length(rows) + 1]] <- dplyr::mutate(rzm(X[G0, realism_subset(halves$ceiling, n_rz)], "real_split", 1L),
+                                                unit = u, level = lv, arm = "real_split", seed = 1L, genes = tool)
+      rows[[length(rows) + 1]] <- dplyr::mutate(dplyr::bind_cols(cell_metrics(ls, obs$state, lr, sr, am, Matrix::rowSums(gm[G0, ]), bulk_u),
+                                                                 rzm(gm[G0, gcols, drop = FALSE], tool, 1L)),
                                                 unit = u, level = lv, arm = tool, seed = 1, genes = tool)
       for (cd in cmp[basename(cmp) == u]) for (sf in list.files(file.path(cd, "samples"), full.names = TRUE)) {
         cells <- readLines(sf); arm <- sub("__.*$", "", basename(sf)); seed <- as.integer(sub("^.*__([0-9]+)\\.txt$", "\\1", basename(sf)))
         ls2 <- as.matrix(lognorm(X[G, cells]))
-        rows[[length(rows) + 1]] <- dplyr::mutate(cell_metrics(ls2, meta[[lv]][match(cells, meta$cell)], lr, sr, am,
-                                                               Matrix::rowSums(X[G0, cells]), bulk_u),
+        rows[[length(rows) + 1]] <- dplyr::mutate(dplyr::bind_cols(cell_metrics(ls2, meta[[lv]][match(cells, meta$cell)], lr, sr, am,
+                                                                                Matrix::rowSums(X[G0, cells]), bulk_u),
+                                                                   rzm(X[G0, realism_subset(cells, n_rz, seed)], arm, seed)),
                                                   unit = u, level = lv, arm = arm, seed = seed, genes = tool)
       }
     }
   }
+  pw <- dplyr::bind_rows(pw_rows)
   sc <- dplyr::bind_rows(rows) |> dplyr::group_by(unit, level, genes, arm) |>
-    dplyr::summarise(dplyr::across(comp_tvd:bulk_pearson, ~ mean(.x, na.rm = TRUE)), n_seeds = dplyr::n(), .groups = "drop")
+    dplyr::summarise(dplyr::across(dplyr::any_of(c(CELL_METRICS, REALISM_METRICS, REALISM_EXTRA)), ~ mean(.x, na.rm = TRUE)), n_seeds = dplyr::n(), .groups = "drop")
   groups <- c("level", "genes"); by <- "arm"
   base <- if (length(cmp) && "deconv_weighted" %in% sc$arm) "deconv_weighted" else unique(sc$arm)[1]
-  metrics <- c("comp_tvd", "state_mean_r", "cov_rel_err", "lfc_r", "auc", "bulk_pearson")
-  lower <- c("comp_tvd", "cov_rel_err", "auc")
+  metrics <- c(CELL_METRICS, REALISM_METRICS); lower <- c(CELL_LOWER, REALISM_LOWER)
   fig_y <- "lfc_r"
 } else {
   sc <- rd("metrics.csv")
   if (t$type == "sampling") {
     sc <- sc |> dplyr::group_by(unit, level, arm) |> dplyr::summarise(dplyr::across(comp_tvd:bulk_pearson, ~ mean(.x, na.rm = TRUE)), n_seeds = dplyr::n(), .groups = "drop")
+    rzs <- rd("realism.csv")
+    if (nrow(rzs)) {
+      rzs <- rzs |> dplyr::group_by(unit, level, arm) |>
+        dplyr::summarise(dplyr::across(dplyr::any_of(c(REALISM_METRICS, REALISM_EXTRA)), ~ mean(.x, na.rm = TRUE)), .groups = "drop")
+      sc <- dplyr::full_join(sc, rzs, by = c("unit", "level", "arm"))
+    }
+    pw <- rd("realism_pathways.csv")
     groups <- "level"; by <- "arm"; base <- "deconv"
   }
-  metrics <- c("comp_tvd", "state_mean_r", "cov_rel_err", "lfc_r", "auc", "bulk_pearson")
-  lower <- c("comp_tvd", "cov_rel_err", "auc")
+  metrics <- c(CELL_METRICS, REALISM_METRICS); lower <- c(CELL_LOWER, REALISM_LOWER)
   fig_y <- "lfc_r"
 }
 readr::write_csv(sc, file.path(out, "scores.csv"))
@@ -100,6 +121,25 @@ if (t$type == "sampling" && "naive" %in% sc$arm) {   # also deconv vs naive
   tests <- dplyr::bind_rows(tests, paired_tests(dplyr::filter(sc, arm %in% c("naive", "deconv")), by, "naive", groups, intersect(metrics, names(sc)), lower))
 }
 readr::write_csv(tests, file.path(out, "tests.csv"))
+
+# realism: per gene set, the median over units (and seeds) of the relative covariance error
+pw_med <- NULL
+if (exists("pw") && !is.null(pw) && nrow(pw)) {
+  pg <- intersect(c("genes", "arm"), names(pw))
+  pw_med <- pw |> dplyr::group_by(dplyr::across(dplyr::all_of(c(pg, "gene_set")))) |>
+    dplyr::summarise(n_genes = stats::median(n_genes), rel_cov = stats::median(rel_cov, na.rm = TRUE),
+                     delta_cov = stats::median(delta_cov, na.rm = TRUE), n_units = dplyr::n_distinct(unit), .groups = "drop")
+  readr::write_csv(pw_med, file.path(out, "realism_pathways.csv"))
+}
+if (any(c("realizability", "knn_k15") %in% names(sc))) {
+  rl <- sc |> tidyr::pivot_longer(dplyr::any_of(c("knn_k15", "realizability")), names_to = "metric", values_to = "value")
+  gr <- ggplot(rl, aes(.data[[by]], value)) + geom_boxplot(outlier.shape = NA, colour = "grey50") +
+    geom_point(aes(colour = unit), position = position_jitter(width = 0.15, height = 0, seed = 1), size = 1.4) +
+    facet_grid(stats::as.formula(paste("metric ~", paste(groups, collapse = " + "))), scales = "free_y") +
+    labs(x = NULL, y = NULL, title = paste0(t$id, ": neighbourhood overlap (k = 15) and realizability; real_split = real-vs-real ceiling"), colour = "unit") +
+    theme_bw(base_size = 9) + theme(axis.text.x = element_text(angle = 40, hjust = 1))
+  ggsave(file.path(out, "figure_realism.png"), gr, width = 10, height = 6, dpi = 200)
+}
 
 # figure: per-unit values of the headline metric by arm/method
 g <- ggplot(sc, aes(.data[[by]], .data[[fig_y]])) +
@@ -113,6 +153,13 @@ ggsave(file.path(out, "figure.png"), g, width = 10, height = 6, dpi = 200)
 if (!exists("notes")) notes <- character()
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Type: ", t$type, "; dataset: ", t$dataset),
              paste0("Units: ", length(unique(sc$unit))), "", notes, "## Medians across units", "", md_table(med),
-             "", paste0("## Paired tests against ", base, " (Wilcoxon, BH within this table)"), "", md_table(tests)),
+             "", paste0("## Paired tests against ", base, " (Wilcoxon, BH within this table)"), "", md_table(tests),
+             if (!is.null(pw_med)) {
+               hl <- unlist(t$params$realism$highlight)
+               h <- if (length(hl)) dplyr::filter(pw_med, gene_set %in% hl) else pw_med
+               c("", "## Pathway covariance (relative error, median over units)", "",
+                 md_table(tidyr::pivot_wider(dplyr::select(h, dplyr::any_of(c("genes", "gene_set", "arm", "rel_cov"))),
+                                             names_from = "arm", values_from = "rel_cov")))
+             }),
            file.path(out, "summary.md"))
 say("score: wrote ", nrow(sc), " unit rows, ", nrow(tests), " tests")

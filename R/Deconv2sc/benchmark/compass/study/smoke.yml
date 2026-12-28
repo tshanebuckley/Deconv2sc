@@ -46,7 +46,13 @@ tests:
     dataset: imgl
     from: smoke_calibration
     section: "smoke test: atlas sampling"
-    params: {units: [DMSO, D0, GW3965_30nM], level: depth1, n_cells: 500, seeds: 2}
+    params:
+      units: [DMSO, D0, GW3965_30nM]
+      level: depth1
+      n_cells: 500
+      seeds: 2
+      # pathway covariance is skipped here (no GMT); set realism.gene_sets.file to test it
+      realism: {gene_sets: {file: null}, ks: [10, 15, 30]}
 
   smoke_generative:
     type: generative

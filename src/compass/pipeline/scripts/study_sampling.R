@@ -13,9 +13,12 @@
 #   oracle           the unit's true single-cell proportions
 # Rule: within a state, n_k <= N_k draws without replacement (weighted keys);
 # n_k > N_k takes every cell once, then the rest with replacement by weight.
-# Writes metrics.csv (one row per arm x seed), samples/<arm>__<seed>.txt, weights.csv.
+# Writes metrics.csv (one row per arm x seed), samples/<arm>__<seed>.txt, weights.csv,
+# realism.csv (44_realism.R: neighbourhood overlap, realizability, sparsity, pathway
+# covariance against half of the unit's real cells; arm real_split = the other half,
+# the real-versus-real ceiling) and realism_pathways.csv (one row per gene set).
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
-lib_source(c("40_study_io.R", "42_study_score.R", "43_sampling.R"))
+lib_source(c("40_study_io.R", "42_study_score.R", "43_sampling.R", "44_realism.R"))
 
 p <- PARAMS; tp <- p$test$params; u <- getarg("--unit"); out <- getarg("--out")
 b <- bundle_read(getarg("--bundle")); meta <- b$meta; X <- b$X; lv <- tp$level
@@ -71,6 +74,17 @@ arms <- list(naive = list(p = p_atlas, w = NULL), deconv = list(p = p_dec, w = N
              deconv_weighted = list(p = p_dec, w = w), oracle = list(p = p_true, w = NULL))[unlist(tp$arms)]
 dir.create(file.path(out, "samples"), showWarnings = FALSE)
 rows <- list()
+rz <- tp$realism; gsets <- read_gene_sets(rz$gene_sets)
+halves <- split_real(real, seed = sum(utf8ToInt(u)))
+g_rz <- rownames(X)[Matrix::rowSums(X[, real, drop = FALSE] != 0) > 0]   # genes expressed in the unit
+R_rz <- X[g_rz, halves$ref]; hv_rz <- top_hvgs(R_rz, rz$hvgs)
+rz_rows <- list(); pw_rows <- list(); n_rz <- min(length(halves$ceiling), tp$n_cells)
+score_rz <- function(cells, arm, seed) {
+  r <- realism_metrics(X[g_rz, realism_subset(cells, n_rz, seed)], R_rz, hv_rz, gsets,
+                       unlist(rz$ks), rz$npc, rz$quantile)
+  rz_rows[[length(rz_rows) + 1]] <<- dplyr::mutate(r$summary, unit = u, level = lv, arm = arm, seed = seed)
+  if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, arm = arm, seed = seed)
+}
 for (a in names(arms)) for (s in seq_len(tp$seeds)) {
   set.seed(1000 * s + sum(utf8ToInt(u)))
   cells <- sample_atlas(atlas, arms[[a]]$p, tp$n_cells, arms[[a]]$w)
@@ -79,6 +93,10 @@ for (a in names(arms)) for (s in seq_len(tp$seeds)) {
   pb <- Matrix::rowSums(X[intersect(rownames(X), names(bulk_u)), cells])
   rows[[length(rows) + 1]] <- dplyr::mutate(cell_metrics(ls, ss, lr, sr, atlas_mean, pb, bulk_u),
                                             unit = u, level = lv, arm = a, seed = s, n_unique = length(unique(cells)))
+  score_rz(cells, a, s)
 }
+score_rz(halves$ceiling, "real_split", 1L)   # cut to n_rz inside, like every arm
+readr::write_csv(dplyr::bind_rows(rz_rows), file.path(out, "realism.csv"))
+readr::write_csv(dplyr::bind_rows(pw_rows), file.path(out, "realism_pathways.csv"))
 readr::write_csv(dplyr::bind_rows(rows), file.path(out, "metrics.csv"))
 say("sampling: unit ", u, " gamma ", pick$gamma, " ESS ", round(pick$ess_all, 2), " fit r ", round(pick$fit_r, 2))

@@ -17,6 +17,25 @@ METHODS = ["cellGeometry", "music_weighted", "music_unweighted", "bisque", "baye
 GEN_TOOLS = ["scsemiprofiler", "bulk2space"]
 SAMPLING_ARMS = ["naive", "deconv", "deconv_weighted", "oracle"]
 
+REALISM_DEFAULTS = {
+    # Realism and realizability of sampled or generated cells (lib/44_realism.R),
+    # scored against half of the held-out unit's real cells; the other half is
+    # scored the same way as the real-versus-real ceiling (arm real_split).
+    "gene_sets": {
+        # GMT file of gene sets for pathway covariance: absolute, or relative to the
+        # study file. MSigDB Hallmark, human symbols (free login):
+        # https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp#H
+        # null skips pathway covariance.
+        "file": None,
+        "sets": [],  # set names to score; empty = every set in the file
+    },
+    "highlight": [],  # gene sets shown in summary.md (all are in realism_pathways.csv)
+    "ks": [10, 15, 30],  # neighbourhood sizes for the kNN overlap
+    "npc": 50,  # PCs of the shared space, fitted on the real reference half
+    "hvgs": 2000,  # genes for that PCA: top variable genes of the real reference half
+    "quantile": 0.95,  # realizability threshold: this quantile of real cells' nearest-real-neighbour distances
+}
+
 TEST_TYPES: dict[str, dict] = {
     "heldout_deconv": {
         "stage": "unit",
@@ -85,6 +104,7 @@ TEST_TYPES: dict[str, dict] = {
             "min_ess": 0.2,
             "max_real_cells": 3000,  # real cells of the held-out unit used for scoring
             "hvgs": 500,
+            "realism": REALISM_DEFAULTS,
         },
     },
     "generative": {
@@ -102,6 +122,7 @@ TEST_TYPES: dict[str, dict] = {
             "hvgs": 5000,
             "seed": 1,
             "compare_with": None,  # a sampling test id: its arms are rescored on each tool's genes
+            "realism": REALISM_DEFAULTS,
             "tool_settings": {
                 "scsemiprofiler": {"pretrain1vae": 100, "pretrain1gan": 100, "pretrain2vae": 50,
                                    "pretrain2gan": 50, "inferepochs": 150,

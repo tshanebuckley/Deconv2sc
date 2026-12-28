@@ -280,6 +280,39 @@ class Study:
         return self.out_dir / self.name
 
 
+def _resolve_realism(tid: str, study_path: Path, rz: Any, probs: list[str], warns: list[str]) -> dict:
+    """Check params.realism and resolve its gene-set file against the study file."""
+    if not isinstance(rz, dict):
+        probs.append(f"test {tid}: params.realism must be a mapping")
+        return {}
+    rz = dict(rz)
+    gs = dict(rz.get("gene_sets") or {})
+    f = gs.get("file")
+    if f:
+        fp = rel(study_path, f)
+        if not fp.exists():
+            probs.append(f"test {tid}: params.realism.gene_sets.file not found: {fp} "
+                         "(download the GMT, or set it to null to skip pathway covariance)")
+        gs["file"] = str(fp)
+    else:
+        warns.append(f"test {tid}: params.realism.gene_sets.file is not set; pathway covariance is not scored")
+    if not isinstance(gs.get("sets", []), list):
+        probs.append(f"test {tid}: params.realism.gene_sets.sets must be a list")
+    rz["gene_sets"] = gs
+    ks = rz.get("ks")
+    if not (isinstance(ks, list) and ks and all(isinstance(k, int) and k >= 2 for k in ks)):
+        probs.append(f"test {tid}: params.realism.ks must be a list of integers >= 2")
+    q = rz.get("quantile")
+    if not (isinstance(q, (int, float)) and 0 < q < 1):
+        probs.append(f"test {tid}: params.realism.quantile must be between 0 and 1")
+    for k in ("npc", "hvgs"):
+        if not (isinstance(rz.get(k), int) and rz[k] >= 2):
+            probs.append(f"test {tid}: params.realism.{k} must be an integer >= 2")
+    if not isinstance(rz.get("highlight", []), list):
+        probs.append(f"test {tid}: params.realism.highlight must be a list")
+    return rz
+
+
 def _check_test_params(tid: str, t: dict, ds: dict, probs: list[str]) -> None:
     p = t["params"]
     lv = set(ds["single_cell"]["labels"]) if ds else set()
@@ -347,6 +380,8 @@ def load_study(path: Path) -> Study:
             continue
         spec = TEST_TYPES[ttype]
         params = deep_merge(spec["defaults"], t.get("params") or {})
+        if "realism" in spec["defaults"]:
+            params["realism"] = _resolve_realism(tid, path, params.get("realism"), probs, warns)
         dname = t.get("dataset")
         if dname not in datasets:
             probs.append(f"test {tid}: dataset {dname!r} is not in study.yml datasets")

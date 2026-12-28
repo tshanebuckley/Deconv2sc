@@ -89,6 +89,9 @@ paired_tests <- function(scores, by, base, groups, metrics, lower = character())
 }
 
 # ---- single-cell sample metrics --------------------------------------------
+CELL_METRICS <- c("comp_tvd", "state_mean_r", "cov_rel_err", "lfc_r", "auc", "bulk_pearson")
+CELL_LOWER <- c("comp_tvd", "cov_rel_err", "auc")
+
 lognorm <- function(X) {
   s <- Matrix::colSums(X); s[s == 0] <- 1
   log1p(t(t(X) / s) * 1e4)

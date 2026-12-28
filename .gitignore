@@ -16,3 +16,4 @@ tests/e2e/data/
 *.out
 .stub-results/
 tests/stub/study/work/
+R/Deconv2sc/benchmark/compass/study/gene_sets/*.gmt

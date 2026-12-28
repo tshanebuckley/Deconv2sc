@@ -22,8 +22,8 @@ per-unit outputs are under `units/<unit>/`.
 | Benchmark 2: calibration (iMGL, depth 2) | `B2_calibration_imgl_depth2` | `compass study run study.yml --only B2_calibration_imgl_depth2` | as above |
 | Benchmark 2: calibration against RNAScope (cortex) | `B2_calibration_cortex_rnascope` (disabled) | `compass study run study.yml --only B2_calibration_cortex_rnascope` | as above |
 | Benchmark 2: calibration against snRNA-seq (cortex) | `B2_calibration_cortex_sn` (disabled) | `compass study run study.yml --only B2_calibration_cortex_sn` | as above |
-| Benchmark 3: atlas sampling (iMGL) | `B3_sampling_imgl` | `compass study run study.yml --only B3_sampling_imgl` | `units/<unit>/metrics.csv`, `weights.csv`, `samples/`; `scores.csv`, `tests.csv` (each arm vs deconv_weighted) |
-| Benchmark 3: generative tools (iMGL) | `B3_generative_imgl` | `compass study run study.yml --only B3_generative_imgl` | `units/<unit>/<tool>/` generated cells; `scores.csv` with the sampling arms rescored on each tool's genes |
+| Benchmark 3: atlas sampling (iMGL) | `B3_sampling_imgl` | `compass study run study.yml --only B3_sampling_imgl` | `units/<unit>/metrics.csv`, `realism.csv`, `weights.csv`, `samples/`; `scores.csv`, `tests.csv` (each arm vs deconv), `realism_pathways.csv`, `figure_realism.png` |
+| Benchmark 3: generative tools (iMGL) | `B3_generative_imgl` | `compass study run study.yml --only B3_generative_imgl` | `units/<unit>/<tool>/` generated cells; `scores.csv` with the sampling arms rescored on each tool's genes, realism metrics included; `realism_pathways.csv`, `figure_realism.png` |
 | Supporting: breast real-bulk deconvolution | `S_deconv_brca14` | `compass study run study.yml --only S_deconv_brca14` | as Benchmark 1 |
 | Supporting: breast calibration | `S_calibration_brca14` | `compass study run study.yml --only S_calibration_brca14` | as Benchmark 2 |
 | Supporting: ovarian bulk types | `S_deconv_hgsoc` | `compass study run study.yml --only S_deconv_hgsoc` | as Benchmark 1, per bulk type |
@@ -55,3 +55,23 @@ CIBERSORTx needs a personal token, so it runs outside the study:
 
 The cortex tests are disabled until the snRNA-seq data is downloaded by hand (see `datasets/cortex.yml`);
 then set `enabled: true` on the cortex tests.
+
+## Realism and realizability (Benchmark 3 sampling and generative tests)
+
+Both B3 tests also score each sample, sampled or generated, for realism and
+realizability (`src/compass/pipeline/lib/44_realism.R`). The held-out unit's real
+cells are split in half: samples are scored against one half, and the other half
+is scored the same way as arm `real_split`, the real-versus-real ceiling. Every
+sample is first cut at random to that half's size.
+
+| Column | Meaning |
+|---|---|
+| `knn_k10`, `knn_k15`, `knn_k30` | neighbourhood overlap in 50 PCs fitted on the real half (each sample neighbour mapped to its nearest real cell); higher is better |
+| `realizability` | share of sample cells within the 95th percentile of real cells' nearest-real-neighbour distance |
+| `nn_dist_ratio` | median sample-to-real distance over the real cells' own median; 1 = as close as real cells are to each other |
+| `sparsity_mae` | mean per-gene difference in zero fraction; also `zero_frac_sample`, `zero_frac_real` |
+| `pathway_cov_rel` | median over gene sets of the relative Frobenius error of the gene-gene covariance; per set in `realism_pathways.csv` |
+
+Before the thesis run, download the MSigDB Hallmark GMT into
+`gene_sets/` (see `gene_sets/README.md`); `compass study validate` reports it
+until it is there.
