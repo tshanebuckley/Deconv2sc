@@ -234,6 +234,7 @@ compass study types                          # test types and their default para
 compass study list     <study.yml>           # tests, sections, the command for each
 compass study validate <study.yml> [--only <test>]
 compass study run      <study.yml> [--only <test>] [--stub] [--dry-run]
+compass study figures  <study.yml> [--only <test>] [-b <benchmark>] [--out <folder>] [--host]
 compass study cibersortx-inputs <study.yml> --test <heldout_deconv test> --out <folder> [--host]
 ```
 
@@ -249,6 +250,8 @@ cellGeometry over `reference_draws` independent reference draws, other methods o
 `calibration` (per-cell-type factors, in-sample and rotated), `known_truth` (scores against an
 external truth table), `sampling` (real atlas cells per unit in naive, deconvolved, bulk-weighted and
 true proportions), `generative` (scSemiProfiler, Bulk2Space through OmicVerse, on the `gen` image with a GPU). Both sampling and generative tests also score realism and realizability (neighbourhood overlap, distance to the nearest real cell, sparsity, pathway covariance) against half of the held-out unit's real cells, with the other half as a real-versus-real ceiling; settings under `params.realism`, gene sets from a GMT file whose path is relative to the study file (`lib/44_realism.R`).
+
+**Figures.** Each benchmark has its own figure script, `pipeline/scripts/figures/benchmark<N>_*.R`, drawn from a test's published tables (`scores.csv`, `realism_pathways.csv`, `realism_nn.csv.gz`, `test.json`) as a separate FIGURES step with its own code hash. `compass study figures` reruns them on results already on disk, without Nextflow. The registry's `figures` key says which scripts a test type gets.
 
 **Where Nextflow runs.** With a `slurm` profile, `compass study run` writes `head.sbatch` from
 execution.yml's `slurm.head` block and submits it; that job runs Nextflow, which submits every task.

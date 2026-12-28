@@ -7,10 +7,10 @@
 # corrected = estimate x factor, renormalised. In-sample: factors from every
 # unit. Rotated: factors from the other units (leave_out units held out).
 # Writes factors.csv, estimates.csv (unit, state, est, est_insample, est_rotated,
-# truth), scores.csv, medians.csv, tests.csv, summary.md, figure.png.
+# truth), scores.csv, medians.csv, tests.csv, summary.md, test.json; the figure is
+# scripts/figures/benchmark2_calibration.R.
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
 lib_source(c("40_study_io.R", "42_study_score.R"))
-suppressPackageStartupMessages(library(ggplot2))
 
 p <- PARAMS; t <- p$test; tp <- t$params; out <- getarg("--out")
 b <- bundle_read(getarg("--bundle"), counts = FALSE)
@@ -58,9 +58,7 @@ med <- sc |> dplyr::group_by(version) |> dplyr::summarise(dplyr::across(c(r2, rm
 readr::write_csv(med, file.path(out, "medians.csv"))
 tests <- paired_tests(sc, "version", "uncorrected", "level", c("r2", "rmse", "r"), "rmse")
 readr::write_csv(tests, file.path(out, "tests.csv"))
-g <- ggplot(dplyr::filter(sc, version != "in_sample"), aes(version, r2, group = unit)) + geom_line(colour = "grey70") + geom_point() +
-  labs(x = NULL, y = "per-unit R2", title = paste0(t$id, ": uncorrected vs rotated correction (", truth_name, " truth)")) + theme_bw(base_size = 9)
-ggsave(file.path(out, "figure.png"), g, width = 5, height = 4, dpi = 200)
+write_test_json(t, out, truth = truth_name, level = tp$level, method = tp$method)
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Truth: ", truth_name, "; level ", tp$level,
              "; method ", tp$method, "; target ", target, "; units ", length(units)), "", "## Medians", "", md_table(med),
              "", "## Paired tests against uncorrected", "", md_table(tests), "", "## Factors (all units)", "", md_table(f_all)),

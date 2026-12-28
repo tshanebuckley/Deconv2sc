@@ -6,6 +6,8 @@ stage   when the test runs in pipeline/study.nf:
           unit2   one task per unit that also reads a `derive` test's output
 label   which container / Slurm block the per-unit tasks use ("r" or "gen")
 needs   the type a test's `from:` must name (None: no `from:`)
+figures the benchmark figure scripts (pipeline/scripts/figures/) drawn from the
+        test's published tables; `compass study figures` redraws them alone
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ TEST_TYPES: dict[str, dict] = {
         "stage": "unit",
         "label": "r",
         "script": "study_deconv.R",
+        "figures": ["benchmark1_deconvolution.R"],
         "needs": None,
         "doc": "Deconvolve each unit's bulk (and its pseudo-bulk) with a reference built without it.",
         "defaults": {
@@ -75,6 +78,7 @@ TEST_TYPES: dict[str, dict] = {
         "stage": "derive",
         "label": "r",
         "script": "study_calibration.R",
+        "figures": ["benchmark2_calibration.R"],
         "needs": "heldout_deconv",
         "doc": "Per-cell-type correction factors (mean truth / mean estimate), in-sample and rotated.",
         "defaults": {
@@ -90,6 +94,7 @@ TEST_TYPES: dict[str, dict] = {
         "stage": "derive",
         "label": "r",
         "script": "study_known_truth.R",
+        "figures": ["benchmark2_calibration.R"],
         "needs": "heldout_deconv",
         "doc": "Score a deconvolution test against an orthogonal truth table and against single-cell truth.",
         "defaults": {"truth": None, "level": "depth1", "reference": "heldout"},
@@ -98,6 +103,7 @@ TEST_TYPES: dict[str, dict] = {
         "stage": "unit2",
         "label": "r",
         "script": "study_sampling.R",
+        "figures": ["benchmark3_sampling.R", "benchmark4_realism.R", "benchmark5_realizability.R"],
         "needs": "calibration",
         "doc": "Sample real atlas cells per unit in naive / deconvolved / bulk-weighted / true proportions.",
         "defaults": {
@@ -117,6 +123,7 @@ TEST_TYPES: dict[str, dict] = {
         "stage": "unit",
         "label": "gen",
         "script": "gen/run_gen.py",
+        "figures": ["benchmark3_sampling.R", "benchmark4_realism.R", "benchmark5_realizability.R"],
         "needs": None,
         "doc": "Generate a held-out unit's cells from its bulk with deep generative tools.",
         "defaults": {
@@ -145,3 +152,13 @@ def type_spec(name: str) -> dict:
     if name not in TEST_TYPES:
         raise KeyError(name)
     return TEST_TYPES[name]
+
+
+def figure_benchmark(script: str) -> int:
+    """benchmark4_realism.R -> 4"""
+    import re
+
+    m = re.match(r"benchmark(\d+)_", script)
+    if not m:
+        raise ValueError(f"figure script {script} is not named benchmark<N>_<name>.R")
+    return int(m.group(1))

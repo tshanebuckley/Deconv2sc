@@ -483,6 +483,32 @@ def code_hash(script: str) -> str:
     return h.hexdigest()[:16]
 
 
+def figure_hash(script: str) -> str:
+    """sha256 over the figure helpers and one figure script: editing a figure reruns
+    only that figure under -resume (the scoring hash covers lib/4*.R, not 50_figures.R)."""
+    h = hashlib.sha256()
+    files = [PIPELINE_DIR / "lib" / "00_utils.R", PIPELINE_DIR / "lib" / "50_figures.R",
+             PIPELINE_DIR / "scripts" / "figures" / "_figures.R", PIPELINE_DIR / "scripts" / "figures" / script]
+    for f in files:
+        if f.exists():
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def figure_tasks(study: Study) -> dict[str, list[dict]]:
+    """Per test id: the figure scripts its type draws, each with its own code hash and resources."""
+    from .registry import TEST_TYPES, figure_benchmark
+
+    ex = study.execution
+    return {
+        tid: [{"id": tid, "type": t["type"], "script": s, "benchmark": figure_benchmark(s), "code": figure_hash(s),
+               "resources": ex.resources("r", t["type"], "figures")}
+              for s in TEST_TYPES[t["type"]].get("figures", [])]
+        for tid, t in study.tests.items()
+    }
+
+
 def task_values(study: Study) -> dict[str, Any]:
     """Everything study.nf needs, resolved (written to study.json by the CLI)."""
     ex = study.execution
@@ -521,4 +547,5 @@ def task_values(study: Study) -> dict[str, Any]:
             for ds in study.datasets.values()
         ],
         "tests": out_tests,
+        "figures": figure_tasks(study),
     }

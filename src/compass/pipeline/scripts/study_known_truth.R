@@ -4,10 +4,10 @@
 # Estimates and single-cell truth are both mapped to the external truth's
 # states (truth_map in the bundle). Per unit: R2 against the external truth and
 # against single-cell truth; paired test of the two per method and target; and
-# how far the single-cell truth itself is from the external truth.
+# how far the single-cell truth itself is from the external truth. The figure is
+# scripts/figures/benchmark2_calibration.R.
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
 lib_source(c("40_study_io.R", "42_study_score.R"))
-suppressPackageStartupMessages(library(ggplot2))
 
 p <- PARAMS; t <- p$test; tp <- t$params; out <- getarg("--out")
 b <- bundle_read(getarg("--bundle"), counts = FALSE)
@@ -31,10 +31,7 @@ med <- sc |> dplyr::group_by(truth, target, method) |> dplyr::summarise(dplyr::a
 readr::write_csv(med, file.path(out, "medians.csv"))
 tests <- paired_tests(sc, "truth", "single_cell", c("target", "method"), c("r2", "rmse"), "rmse")
 readr::write_csv(tests, file.path(out, "tests.csv"))
-g <- ggplot(sc, aes(method, r2, fill = truth)) + geom_boxplot(outlier.size = 0.6) + facet_wrap(~target) +
-  labs(x = NULL, y = "per-unit R2", title = paste0(t$id, ": ", tp$truth, " vs single-cell truth")) +
-  theme_bw(base_size = 9) + theme(axis.text.x = element_text(angle = 40, hjust = 1))
-ggsave(file.path(out, "figure.png"), g, width = 10, height = 6, dpi = 200)
+write_test_json(t, out, truth = tp$truth, level = tp$level)
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), "", "## Medians", "", md_table(med),
              "", "## External truth vs single-cell truth (paired over units)", "", md_table(tests),
              "", "## Single-cell proportions scored against the external truth", "",

@@ -154,3 +154,10 @@ md_table <- function(df, digits = 3) {
     paste0("|", paste(rep(" --- ", ncol(df)), collapse = "|"), "|"),
     apply(df, 1, function(r) paste0("| ", paste(esc(r), collapse = " | "), " |")))
 }
+
+#' test.json: what the figure scripts (scripts/figures/) need to know about a test,
+#' written next to its scores so a figure can be redrawn without the pipeline.
+write_test_json <- function(t, out, ...) {
+  x <- c(list(id = t$id, type = t$type, dataset = t$dataset, section = t$section %||% ""), list(...))
+  jsonlite::write_json(x, file.path(out, "test.json"), auto_unbox = TRUE, null = "null", pretty = TRUE)
+}

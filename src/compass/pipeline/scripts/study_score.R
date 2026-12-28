@@ -7,10 +7,10 @@
 #   arm real_split is the real-versus-real ceiling); medians; paired Wilcoxon
 #   against the test's base arm; realism_pathways.csv (median per arm x gene set).
 # Writes scores.csv (one row per unit and setting), medians.csv, tests.csv,
-# summary.md and figure.png.
+# summary.md, realism_nn.csv.gz (sampling, generative) and test.json. Figures are
+# drawn by scripts/figures/benchmark<N>_*.R from these files, not here.
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
 lib_source(c("40_study_io.R", "42_study_score.R", "44_realism.R"))
-suppressPackageStartupMessages(library(ggplot2))
 
 p <- PARAMS; t <- p$test; out <- getarg("--out")
 ud <- list.dirs(getarg("--units"), recursive = FALSE)
@@ -32,7 +32,6 @@ if (t$type == "heldout_deconv") {
   runtime <- est |> dplyr::distinct(unit, level, reference, target, method, seconds) |>
     dplyr::group_by(method) |> dplyr::summarise(median_seconds = stats::median(seconds, na.rm = TRUE))
   readr::write_csv(runtime, file.path(out, "runtime.csv"))
-  fig_y <- "r2"
   ci <- if ("bulk_input" %in% names(est)) unique(est$method[est$bulk_input == "cohort"]) else character()
   notes <- if (length(ci)) c("## Note: different bulk input", "",
     paste0(paste(ci, collapse = ", "), " standardises genes across bulk samples, so it was given the whole cohort ",
@@ -99,7 +98,6 @@ if (t$type == "heldout_deconv") {
   groups <- c("level", "genes"); by <- "arm"
   base <- if (length(cmp) && "deconv_weighted" %in% sc$arm) "deconv_weighted" else unique(sc$arm)[1]
   metrics <- c(CELL_METRICS, REALISM_METRICS); lower <- c(CELL_LOWER, REALISM_LOWER)
-  fig_y <- "lfc_r"
 } else {
   sc <- rd("metrics.csv")
   if (t$type == "sampling") {
@@ -114,7 +112,6 @@ if (t$type == "heldout_deconv") {
     groups <- "level"; by <- "arm"; base <- "deconv"
   }
   metrics <- c(CELL_METRICS, REALISM_METRICS); lower <- c(CELL_LOWER, REALISM_LOWER)
-  fig_y <- "lfc_r"
 }
 readr::write_csv(sc, file.path(out, "scores.csv"))
 med <- sc |> dplyr::group_by(dplyr::across(dplyr::all_of(c(groups, by)))) |>
@@ -135,19 +132,11 @@ if (exists("pw") && !is.null(pw) && nrow(pw)) {
                      delta_cov = stats::median(delta_cov, na.rm = TRUE), n_units = dplyr::n_distinct(unit), .groups = "drop")
   readr::write_csv(pw_med, file.path(out, "realism_pathways.csv"))
 }
-if (t$type %in% c("sampling", "generative")) {
-  plot_benchmark45(sc, if (exists("pw")) pw else NULL, if (exists("nn")) nn else NULL, out, t$id,
-                   facet_cols = if (exists("fcol")) fcol else NULL)
-}
-
-# figure: per-unit values of the headline metric by arm/method
-g <- ggplot(sc, aes(.data[[by]], .data[[fig_y]])) +
-  geom_boxplot(outlier.shape = NA, colour = "grey50") +
-  geom_point(aes(colour = unit), position = position_jitter(width = 0.15, height = 0, seed = 1), size = 1.4) +
-  facet_wrap(stats::as.formula(paste("~", paste(groups, collapse = " + "))), scales = "free_y") +
-  labs(x = NULL, y = fig_y, title = paste0(t$id, ": ", fig_y, " per held-out unit"), colour = "unit") +
-  theme_bw(base_size = 9) + theme(axis.text.x = element_text(angle = 40, hjust = 1))
-ggsave(file.path(out, "figure.png"), g, width = 10, height = 6, dpi = 200)
+# per-cell nearest-real distance / tau, for the Benchmark 5 figure
+if (exists("nn") && !is.null(nn) && nrow(nn)) readr::write_csv(nn, file.path(out, "realism_nn.csv.gz"))
+write_test_json(t, out, facet = if (exists("fcol")) fcol else NULL, base = base,
+                seeds_averaged = t$type %in% c("sampling", "generative"),
+                quantile = t$params$realism$quantile %||% NULL)
 
 if (!exists("notes")) notes <- character()
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Type: ", t$type, "; dataset: ", t$dataset),

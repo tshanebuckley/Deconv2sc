@@ -10,7 +10,10 @@
  *   UNIT      per test x held-out unit (heldout_deconv, generative)
  *   DERIVE    per test over another test's estimates (calibration, known_truth)
  *   UNIT2     per test x unit, reading a DERIVE output (sampling)
- *   SCORE     per unit-level test: collect, score, paired tests, figure
+ *   SCORE     per unit-level test: collect, score, paired tests, test.json
+ *   FIGURES   per test x benchmark figure script (scripts/figures/), reading only
+ *             the published scores; its own code hash, so editing a figure
+ *             reruns only that figure (`compass study figures` redraws without Nextflow)
  *
  * Every task gets its settings as a JSON value plus a hash of the code it
  * runs, so -resume reruns a task only when its settings, inputs or code change.
@@ -223,6 +226,41 @@ workflow {
         .combine(bundles, by: 0)
         .map { ds, t, dirs, cdirs, b -> [t, b, dirs, cdirs] }
     SCORE(s_in)
+
+    // stage 5: one task per test x figure script, over that test's published tables
+    def figs = S.figures ?: [:]
+    def f_in = SCORE.out.mix(DERIVE.out)                               // (tid, dir)
+        .flatMap { tid, d -> (figs[tid] ?: []).collect { f -> [f, d] } }
+    FIGURES(f_in)
+}
+
+process FIGURES {
+    tag "${f.id}/${f.script}"
+    cpus { f.resources.cpus }
+    memory { f.resources.memory }
+    time { f.resources.time }
+    queue { f.resources.queue }
+    clusterOptions { f.resources.cluster_options }
+    container { study().runners.r.container }
+    containerOptions { ctr('r', false).options }
+    beforeScript { setupLines('r') }
+    publishDir path: { "${study().outdir}/tests/${f.id}" }, mode: study().publish_mode
+
+    input:
+    tuple val(f), path(results, stageAs: 'results')
+
+    output:
+    tuple val(f.id), path('out/*.png')   // single files, so publishing never replaces the scores' folder
+
+    script:
+    """
+    mkdir -p out
+    ${runR('figures/' + f.script)} --test-dir results --out out
+    """
+    stub:
+    """
+    mkdir -p out; touch out/figure_benchmark${f.benchmark}.png
+    """
 }
 
 // UNIT2 is UNIT under another name (Nextflow runs a process once per workflow)

@@ -477,6 +477,79 @@ def study_run(
     raise typer.Exit(launch(cmd, launch_dir, dry_run))
 
 
+@study_app.command("figures")
+def study_figures(
+    study: Path = typer.Argument(..., exists=True, help="the study.yml"),
+    only: list[str] = typer.Option(None, "--only", help="redraw only these tests (default: every test with results)"),
+    benchmark: list[int] = typer.Option(None, "--benchmark", "-b", help="redraw only these benchmarks' figures (1-5)"),
+    out: Path | None = typer.Option(None, "--out", help="write the PNGs here, in <out>/<test id>/, instead of the test folders"),
+    host: bool = typer.Option(False, help="use execution.yml's host R command instead of the r container"),
+    dry_run: bool = typer.Option(False, help="print the commands only"),
+) -> None:
+    """Redraw benchmark figures from a study's published results, without rerunning the pipeline.
+
+    Each figure script (pipeline/scripts/figures/benchmark<N>_*.R) reads only the tables
+    a test published (scores.csv, realism_pathways.csv, realism_nn.csv.gz, test.json),
+    so editing a figure and running this takes seconds. Runs in execution.yml's r
+    container when the profile uses Apptainer, else with its host R command."""
+    import os
+
+    from .study.config import figure_tasks
+    from .study.run import binds
+
+    st = _load_study(study)
+    if only:
+        missing = [t for t in only if t not in st.tests]
+        if missing:
+            _fail(f"--only names tests not in {study}: {missing}; known: {sorted(st.tests)}")
+    tasks = figure_tasks(st)
+    r = st.execution.host["r"]
+    lib = ["--lib", r["lib"]] if r.get("lib") else []
+    use_ctr = not host and any(p in ("singularity", "apptainer") for p in st.execution.profile)
+    env = os.environ.copy()
+    if use_ctr:
+        exe = shutil.which("apptainer") or shutil.which("singularity")
+        if not exe and not dry_run:
+            _fail("apptainer not found: load it (e.g. `module load apptainer`) or pass --host to use execution.yml's host R")
+        b = set(binds(st)) | ({str(out.resolve())} if out else set())
+        pre = [exe or "apptainer", "exec", "--bind", ",".join(sorted(b)), *st.execution.apptainer["run_options"].split(),
+               st.execution.containers["r"], "Rscript"]
+        if st.execution.apptainer["cache_dir"]:   # Apptainer reads its cache folder only from the environment
+            env["APPTAINER_CACHEDIR"] = str(st.execution.apptainer["cache_dir"])
+    else:
+        pre = r["command"].split()
+    setup = list(r.get("setup") or []) if not use_ctr else []
+    n_run = n_skip = 0
+    for tid, figs in tasks.items():
+        if only and tid not in only:
+            continue
+        figs = [f for f in figs if not benchmark or f["benchmark"] in benchmark]
+        if not figs:
+            continue
+        td = st.run_dir / "tests" / tid
+        td = td / "out" if (td / "out" / "test.json").exists() else td
+        if not (td / "test.json").exists():
+            n_skip += 1
+            typer.echo(f"[compass] {tid}: no results with test.json under {st.run_dir / 'tests' / tid} -- "
+                       f"run `compass study run {study} --only {tid}` first")
+            continue
+        od = (out.resolve() / tid) if out else td
+        for f in figs:
+            cmd = pre + [str(PIPELINE_DIR / "scripts" / "figures" / f["script"]), "--test-dir", str(td), "--out", str(od)] + lib
+            typer.echo(" ".join(cmd))
+            if dry_run:
+                continue
+            od.mkdir(parents=True, exist_ok=True)
+            if setup:
+                rc = subprocess.call(["bash", "-c", "\n".join(setup + [" ".join(shlex.quote(c) for c in cmd)])], env=env)
+            else:
+                rc = subprocess.call(cmd, env=env)
+            if rc:
+                _fail(f"{tid}: {f['script']} failed (exit {rc})")
+            n_run += 1
+    typer.echo(f"[compass] {n_run} figure script(s) run" + (f", {n_skip} test(s) without results" if n_skip else ""))
+
+
 @study_app.command("cibersortx-inputs")
 def study_cibersortx_inputs(
     study: Path = typer.Argument(..., exists=True, help="the study.yml"),
