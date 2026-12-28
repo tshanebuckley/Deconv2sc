@@ -1,10 +1,11 @@
 # ---------------------------------------------------------------------------
 # _figures.R -- shared start of every benchmark figure script
 #
-#   Rscript scripts/figures/benchmark<N>_<name>.R --test-dir <tests/<id> folder> [--out dir] [--lib path]
+#   Rscript scripts/figures/benchmark<N>_<name>.R --test-dir <dir> [--out dir] [--format svg|png] [--lib path]
 #
 # --test-dir  a test's published folder (the one holding scores.csv, test.json)
-# --out       where the PNGs go (default: --test-dir)
+# --out       where the figures go (default: --test-dir)
+# --format    svg (default; resizable) or png (a quick look)
 # --lib       an extra R library put first on .libPaths()
 # No params.json and no bundle: a figure reads only the published tables.
 # ---------------------------------------------------------------------------
@@ -25,5 +26,7 @@ suppressPackageStartupMessages(library(ggplot2))
 TEST_DIR <- getarg("--test-dir")
 if (is.null(TEST_DIR) || !dir.exists(TEST_DIR)) stop("figures: --test-dir must name a test's results folder")
 OUT_DIR <- getarg("--out", TEST_DIR)
+FORMAT <- getarg("--format", "svg")
+if (!FORMAT %in% c("svg", "png")) stop("figures: --format must be svg or png")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 TEST <- fig_test(TEST_DIR)

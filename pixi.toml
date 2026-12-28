@@ -93,6 +93,7 @@ r-doparallel = "*"
 r-ggally = "*"
 r-ggridges = "*"
 r-patchwork = "*"
+r-svglite = "*"                # editable-text SVG figures (scripts/figures/)
 r-pbapply = "*"
 r-pheatmap = "*"
 r-pracma = "*"

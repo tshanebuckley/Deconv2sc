@@ -24,6 +24,14 @@ if (t$type == "heldout_deconv") {
   # one score per unit and draw; a unit's score = the median over its draws, with the range
   sd <- unit_scores(est, truth, keys)
   readr::write_csv(sd, file.path(out, "scores_by_draw.csv"))
+  # each sample's estimate (mean over draws) beside its unit's single-cell proportion, per state:
+  # the Benchmark 1 per-state and scatter figures
+  tr <- dplyr::select(truth, dplyr::any_of(c("unit", "level", "state")), truth = prop)
+  se <- est |> dplyr::group_by(unit, level, reference, target, method, sample, state) |>
+    dplyr::summarise(est = mean(est), .groups = "drop") |>
+    dplyr::left_join(tr, by = intersect(c("unit", "level", "state"), names(tr))) |>
+    dplyr::mutate(truth = tidyr::replace_na(truth, 0))
+  readr::write_csv(se, file.path(out, "state_estimates.csv.gz"))
   sc <- sd |> dplyr::group_by(unit, level, reference, target, method) |>
     dplyr::summarise(r2_min = min(r2), r2_max = max(r2), n_draws = dplyr::n(),
                      dplyr::across(c(r2, rmse, r), stats::median), n_samples = n_samples[1], .groups = "drop")

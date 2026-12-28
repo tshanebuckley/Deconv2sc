@@ -250,7 +250,7 @@ process FIGURES {
     tuple val(f), path(results, stageAs: 'results')
 
     output:
-    tuple val(f.id), path('out/*.png')   // single files, so publishing never replaces the scores' folder
+    tuple val(f.id), path('out/*.svg')   // single files, so publishing never replaces the scores' folder
 
     script:
     """
@@ -259,7 +259,7 @@ process FIGURES {
     """
     stub:
     """
-    mkdir -p out; touch out/figure_benchmark${f.benchmark}.png
+    mkdir -p out; touch out/figure_benchmark${f.benchmark}.svg
     """
 }
 

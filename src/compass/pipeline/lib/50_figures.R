@@ -2,13 +2,44 @@
 # 50_figures.R -- shared helpers for the benchmark figure scripts
 #
 # The figure scripts (scripts/figures/benchmark<N>_*.R) read only the tables a
-# test has already published (scores.csv, realism_pathways.csv,
-# realism_nn.csv.gz, test.json) and never the bundle, so a figure can be
-# redrawn without rerunning the pipeline:
+# test has already published (scores.csv, state_estimates.csv.gz, factors.csv,
+# realism_pathways.csv, realism_nn.csv.gz, test.json), never the bundle, so a
+# figure can be redrawn without rerunning the pipeline:
 #   compass study figures study.yml [--only <test>] [--benchmark <N>]
-# This file is named 50_* on purpose: the scoring steps' code hash covers
-# lib/4*.R only, so editing a figure never reruns a score under -resume.
+# Named 50_* on purpose: the scoring steps' code hash covers lib/4*.R only, so
+# editing a figure never reruns a score under -resume.
+#
+# Style (the thesis house style): framed panels (theme_bw) with grey strip
+# headers, one fixed colour per method / arm across every figure, a median bar
+# per group with each held-out unit drawn on top and the median printed, a
+# title and a subtitle that says what the marks are. Page width 7.2 in, text
+# >= 8 pt. Saved as SVG (svglite: editable text; else Cairo, text as outlines).
 # ---------------------------------------------------------------------------
+
+FIG_WIDTH <- 7.2
+
+# one colour per method / arm / version, the same in every figure (Okabe-Ito)
+FIG_COLOURS <- c(
+  # deconvolution methods
+  cellGeometry = "#0072B2", music_weighted = "#009E73", music_unweighted = "#56B4E9",
+  bisque = "#E69F00", bayesprism = "#CC79A7", hspe = "#D55E00", cibersortx = "#7F7F7F",
+  # sampling arms and generative tools
+  real_split = "#A6A6A6", oracle = "#009E73", deconv_weighted = "#0072B2", deconv = "#56B4E9",
+  naive = "#E69F00", scsemiprofiler = "#CC79A7", bulk2space = "#D55E00",
+  # calibration versions, bulk targets, truths
+  uncorrected = "#A6A6A6", in_sample = "#56B4E9", rotated = "#0072B2",
+  bulk = "#0072B2", pseudobulk = "#E69F00", single_cell = "#A6A6A6"
+)
+FIG_SPARE <- c("#F0E442", "#882255", "#44AA99", "#332288", "#999933", "#AA4499")
+
+#' Colours for a set of levels: fixed ones where known, spare ones for the rest.
+fig_colours <- function(lv) {
+  lv <- as.character(lv)
+  out <- FIG_COLOURS[lv]
+  miss <- is.na(out)
+  out[miss] <- rep(FIG_SPARE, length.out = sum(miss))
+  stats::setNames(unname(out), lv)
+}
 
 #' The test folder's description, written by the scoring step.
 fig_test <- function(test_dir) {
@@ -24,75 +55,126 @@ fig_read <- function(test_dir, file) {
   readr::read_csv(f, show_col_types = FALSE, col_types = readr::cols(unit = "c"))
 }
 
-#' Arms (or methods) in plotting order: the ceiling first, then the given lead, then the rest.
+#' Groups in plotting order: the ceiling first, then the given lead, then the rest.
 fig_levels <- function(a, lead = c("real_split", "oracle", "deconv_weighted", "deconv", "naive")) {
   lead <- intersect(lead, a)
   c(lead, sort(setdiff(a, lead)))
 }
-fig_label <- function(a) ifelse(a == "real_split", "real vs real\n(ceiling)", gsub("_", " ", a))
-
-#' Caption text wrapped for a 7.2 in page width.
-fig_wrap <- function(x, width = 130) paste(strwrap(x, width), collapse = "\n")
-
-#' Base theme for every benchmark figure.
-fig_theme <- function() {
-  ggplot2::theme_classic(base_size = 9) +
-    ggplot2::theme(plot.title = ggplot2::element_text(size = 9, hjust = 0), axis.text = ggplot2::element_text(size = 7),
-                   strip.background = ggplot2::element_blank(), strip.text = ggplot2::element_text(size = 8, hjust = 0),
-                   legend.text = ggplot2::element_text(size = 7), legend.title = ggplot2::element_text(size = 8),
-                   plot.caption = ggplot2::element_text(size = 7, hjust = 0))
+fig_label <- function(a) {
+  a <- as.character(a)
+  ifelse(a == "real_split", "real ceiling", ifelse(a == "in_sample", "in-sample", gsub("_", " ", a)))
 }
 
-#' One metric per held-out unit: units spread evenly around each group's slot, median bar.
-#' d: one row per unit x group (x); x must be a factor. `grey` marks the reference level.
-fig_strip <- function(d, metric, label, x = "arm", facet = NULL, grey = "real_split") {
+#' Number labels: two significant figures; a third only where a value would otherwise
+#' print the same as a different value beside it.
+fig_num <- function(x, max_digits = 3) {
+  fmt <- function(v, d) trimws(sub("\\.$", "", formatC(signif(v, d), digits = d, format = "fg", flag = "#")))
+  ux <- unique(x[is.finite(x)])
+  vapply(x, function(v) {
+    if (!is.finite(v)) return(NA_character_)
+    others <- ux[abs(ux - v) > 1e-12 * max(1, abs(v))]
+    d <- 2
+    while (d < max_digits && length(others) && any(fmt(others, d) == fmt(v, d))) d <- d + 1
+    fmt(v, d)
+  }, character(1))
+}
+
+fig_theme <- function(base = 10) {
+  ggplot2::theme_bw(base_size = base) +
+    ggplot2::theme(
+      plot.title = ggplot2::element_text(size = base, hjust = 0),
+      plot.subtitle = ggplot2::element_text(size = base - 1.5, colour = "grey30", hjust = 0),
+      strip.background = ggplot2::element_rect(fill = "grey92", colour = "grey30"),
+      strip.text = ggplot2::element_text(size = base - 1, face = "bold"),
+      axis.text = ggplot2::element_text(size = base - 1.5, colour = "grey20"),
+      axis.title = ggplot2::element_text(size = base - 1),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid.major.x = ggplot2::element_blank(),
+      panel.grid.major.y = ggplot2::element_line(colour = "grey90", linewidth = 0.3),
+      legend.position = "top", legend.title = ggplot2::element_blank(),
+      legend.text = ggplot2::element_text(size = base - 1.5),
+      plot.caption = ggplot2::element_text(size = base - 2, colour = "grey30", hjust = 0)
+    )
+}
+
+#' One metric by group: a median bar per group (value printed), each held-out unit
+#' as an open circle spread evenly across the bar, n.d. where a group has no value.
+#' d: one row per unit x group [x facet]; x must be a factor.
+fig_bars <- function(d, metric, title, x = "arm", facet = NULL, lines = FALSE) {
   d <- d[is.finite(d[[metric]]), , drop = FALSE]
   if (!nrow(d)) return(NULL)
-  d$.x <- d[[x]]
-  d <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(c(facet, ".x")))) |>
-    dplyr::mutate(xo = as.numeric(.x) + if (dplyr::n() > 1) seq(-0.18, 0.18, length.out = dplyr::n())[rank(.data[[metric]], ties.method = "first")] else 0) |>
+  d$.x <- droplevels(d[[x]])
+  grp <- c(facet, ".x")
+  d <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(grp))) |>
+    dplyr::mutate(xo = as.numeric(.x) + if (dplyr::n() > 1) seq(-0.22, 0.22, length.out = dplyr::n())[rank(.data[[metric]], ties.method = "first")] else 0) |>
     dplyr::ungroup()
-  med <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(c(facet, ".x")))) |>
-    dplyr::summarise(m = stats::median(.data[[metric]]), .groups = "drop")
+  med <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(grp))) |>
+    dplyr::summarise(m = stats::median(.data[[metric]]), hi = max(.data[[metric]]), lo = min(.data[[metric]]), .groups = "drop") |>
+    dplyr::mutate(lab = fig_num(m), ly = ifelse(m >= 0, pmax(m, hi), pmin(m, lo)), vj = ifelse(m >= 0, -0.6, 1.6))
+  cols <- fig_colours(levels(d$.x))
   g <- ggplot2::ggplot() +
-    ggplot2::geom_segment(data = med, ggplot2::aes(x = as.numeric(.x) - 0.3, xend = as.numeric(.x) + 0.3, y = m, yend = m,
-                                                   colour = .x %in% grey), linewidth = 0.8) +
-    ggplot2::geom_point(data = d, ggplot2::aes(xo, .data[[metric]], colour = .x %in% grey), size = 1.3, alpha = 0.85) +
-    ggplot2::scale_colour_manual(values = c(`FALSE` = "#3B3B3B", `TRUE` = "#8C8C8C"), guide = "none") +
-    ggplot2::scale_x_continuous(breaks = seq_along(levels(d$.x)), labels = fig_label(levels(d$.x)), expand = ggplot2::expansion(add = 0.5)) +
-    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.06)) +
-    ggplot2::labs(x = NULL, y = NULL, title = label) +
+    ggplot2::geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.3) +
+    ggplot2::geom_col(data = med, ggplot2::aes(.x, m, fill = .x), width = 0.7, colour = "grey25", linewidth = 0.3, alpha = 0.9)
+  if (lines) g <- g + ggplot2::geom_line(data = d, ggplot2::aes(as.numeric(.x), .data[[metric]], group = unit), colour = "grey55", linewidth = 0.3)
+  g <- g +
+    ggplot2::geom_point(data = d, ggplot2::aes(if (lines) as.numeric(.x) else xo, .data[[metric]]),
+                        shape = 21, fill = "white", colour = "grey10", size = 1.5, stroke = 0.45) +
+    ggplot2::geom_text(data = med, ggplot2::aes(.x, ly, label = lab, vjust = vj), size = if (nlevels(d$.x) > 4) 2.5 else 2.9, colour = "grey10") +
+    ggplot2::scale_fill_manual(values = cols, guide = "none") +
+    ggplot2::scale_x_discrete(labels = fig_label, drop = FALSE) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(if (any(med$m < 0)) 0.16 else 0.06, 0.16))) +
+    ggplot2::labs(x = NULL, y = NULL, title = title) +
     fig_theme() +
-    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1),
-                   panel.grid.major.y = ggplot2::element_line(colour = "grey92", linewidth = 0.3))
+    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = if (nlevels(d$.x) > 3) 35 else 0, hjust = if (nlevels(d$.x) > 3) 1 else 0.5))
   # a group with no value in a panel is marked n.d., so an empty slot never reads as zero
   nd <- tidyr::expand_grid(dplyr::distinct(d[facet]), .x = factor(levels(d$.x), levels = levels(d$.x))) |>
-    dplyr::anti_join(dplyr::distinct(d[c(facet, ".x")]), by = c(facet, ".x"))
-  if (nrow(nd)) g <- g + ggplot2::geom_text(data = nd, ggplot2::aes(as.numeric(.x), min(d[[metric]])), label = "n.d.",
-                                            size = 2.4, colour = "grey45", vjust = 0)
+    dplyr::anti_join(dplyr::distinct(d[grp]), by = grp)
+  if (nrow(nd)) g <- g + ggplot2::geom_text(data = nd, ggplot2::aes(.x, 0), label = "n.d.", size = 2.9, colour = "grey45", vjust = -0.5)
   if (length(facet)) g <- g + ggplot2::facet_wrap(stats::as.formula(paste("~", paste(facet, collapse = " + "))), nrow = 1)
   g
 }
 
-#' Panels -> one lettered figure, saved and reported.
-fig_save <- function(panels, file, caption, ncol = NULL, design = NULL, width = 7.2, height = 5.4) {
+#' The subtitle every bar figure shares.
+fig_bar_subtitle <- function(n, extra = NULL) {
+  paste0("Bars = median over ", n, " held-out unit", if (n == 1) "" else "s", " (value printed); circles = each unit",
+         if (!is.null(extra)) paste0(". ", extra) else "")
+}
+
+#' Wrap a caption for the page width.
+fig_wrap <- function(x, width = 120) paste(strwrap(x, width), collapse = "\n")
+
+#' Panels -> one lettered figure. format: "svg" (default) or "png" (quick look).
+fig_save <- function(panels, file, title = NULL, subtitle = NULL, caption = NULL, ncol = NULL, design = NULL,
+                     width = FIG_WIDTH, height = 5, format = "svg", guides = NULL) {
   panels <- Filter(Negate(is.null), panels)
   if (!length(panels)) {
     say("figures: nothing to draw for ", basename(file))
     return(invisible(NULL))
   }
-  f <- (if (is.null(design)) patchwork::wrap_plots(panels, ncol = ncol) else patchwork::wrap_plots(panels, design = design)) +
-    patchwork::plot_annotation(tag_levels = if (length(panels) > 1) "a" else list(""), caption = caption,
-                               theme = ggplot2::theme(plot.caption = ggplot2::element_text(size = 7, hjust = 0))) &
-    ggplot2::theme(plot.tag = ggplot2::element_text(size = 10, face = "bold"))
-  ggplot2::ggsave(file, f, width = width, height = height, dpi = 300)
-  say("figure -> ", file)
-  invisible(file)
+  f <- (if (is.null(design)) patchwork::wrap_plots(panels, ncol = ncol, guides = guides) else
+          patchwork::wrap_plots(panels, design = design, guides = guides)) +
+    patchwork::plot_annotation(title = title, subtitle = subtitle, caption = caption,
+                               tag_levels = if (length(panels) > 1) "a" else list(""),
+                               theme = ggplot2::theme(plot.title = ggplot2::element_text(size = 11.5),
+                                                      plot.subtitle = ggplot2::element_text(size = 9, colour = "grey30"),
+                                                      plot.caption = ggplot2::element_text(size = 8, colour = "grey30", hjust = 0))) &
+    ggplot2::theme(plot.tag = ggplot2::element_text(size = 11, face = "bold"))
+  fig_write(f, file, width, height, format)
 }
 
-#' Common caption for per-unit strip figures.
-fig_caption <- function(test, d, extra = NULL) {
-  fig_wrap(paste0(test$id, ": n = ", length(unique(d$unit)), " held-out units; points = units",
-                  if (isTRUE(test$seeds_averaged)) " (mean over seeds)" else "", ", bars = medians.",
-                  if (!is.null(extra)) paste0(" ", extra) else ""))
+#' Save one plot (any ggplot or patchwork) as SVG or PNG; returns the path.
+fig_write <- function(p, file, width, height, format = "svg") {
+  file <- paste0(sub("\\.(svg|png)$", "", file), ".", format)
+  if (format == "svg") {
+    if (requireNamespace("svglite", quietly = TRUE)) {
+      ggplot2::ggsave(file, p, width = width, height = height, device = svglite::svglite)
+    } else {
+      ggplot2::ggsave(file, p, width = width, height = height, device = grDevices::svg)
+      say("figures: svglite not installed; ", basename(file), " written with Cairo (text as outlines)")
+    }
+  } else {
+    ggplot2::ggsave(file, p, width = width, height = height, dpi = 200)
+  }
+  say("figure -> ", file)
+  invisible(file)
 }
