@@ -16,4 +16,13 @@ tests/e2e/data/
 *.out
 .stub-results/
 tests/stub/study/work/
-R/Deconv2sc/benchmark/compass/study/gene_sets/*.gmt
+
+# CRC bundle: data, outputs and zips stay out of git
+crc/data/*
+!crc/data/gene_sets/
+crc/data/gene_sets/*
+!crc/data/gene_sets/README.md
+crc/results/
+crc/cache/
+crc/work/
+crc/*.zip

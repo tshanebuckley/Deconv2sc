@@ -22,7 +22,7 @@ containers:
   gen: "docker://ghcr.io/tshanebuckley/compass-gen:0.2.0"
 
 apptainer:
-  cache_dir: "cache/apptainer"     # where pulled images are kept
+  cache_dir: "../cache/apptainer"     # where pulled images are kept
   binds: ["/ix/hpark/bulk2SC"]     # extra host folders the tasks must see (data, results)
   run_options: ""                  # anything else for `apptainer exec`
   gpu_options: "--nv"              # added for tasks that request a GPU
@@ -35,11 +35,11 @@ host:
 # Folders tools would otherwise take from environment variables; the tasks get
 # them from here (ExperimentHub, temporary files).
 caches:
-  experimenthub: "cache/experimenthub"
-  tmp: "cache/tmp"
+  experimenthub: "../cache/experimenthub"
+  tmp: "../cache/tmp"
 
 nextflow:
-  work_dir: "work"                 # task folders and the -resume cache
+  work_dir: "../work"                 # task folders and the -resume cache
   publish_mode: "copy"
   queue_size: 50                   # most Slurm jobs queued at once
   poll_interval: "1 min"

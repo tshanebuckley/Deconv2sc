@@ -11,11 +11,11 @@
 #  PATHS: absolute as written, or relative to THIS file.
 # ===========================================================================
 name: thesis
-out_dir: "results"
+out_dir: "../results"
 execution: "execution.yml"
 # cellGeometry (COMPASS) settings: signature options and the bulk / pseudo-bulk
 # deconvolve() settings. Also says where the Deconv2sc R sources are.
-compass_method: "../methods/compass.yml"
+compass_method: "../../R/Deconv2sc/benchmark/compass/methods/compass.yml"
 
 datasets:
   imgl:   "datasets/imgl.yml"
@@ -110,7 +110,7 @@ tests:
           # MSigDB Hallmark GMT, human gene symbols. Download it (free login) from
           # https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp#H and put
           # it here; path absolute or relative to this file. null skips pathways.
-          file: gene_sets/h.all.symbols.gmt
+          file: ../data/gene_sets/h.all.symbols.gmt
           # iMGL "Hallmark core": the axes the LXR agonists and iMGL states move
           # (lipid metabolism up; cell cycle, inflammation down: Ramaswami 2024)
           sets:
@@ -151,10 +151,29 @@ tests:
       realism:
         gene_sets:
           file:
-            - gene_sets/h.all.symbols.gmt          # same 8 Hallmark sets as iMGL
-            - gene_sets/green2024_dlpfc_states.gmt # DLPFC subpopulation markers (see gene_sets/README.md)
+            - ../data/gene_sets/h.all.symbols.gmt          # same 8 Hallmark sets as iMGL
+            - ../data/gene_sets/green2024_dlpfc_states.gmt # DLPFC subpopulation markers (see gene_sets/README.md)
           sets: []              # empty = every set in both files
         pathway_within: true    # covariance within each cell type at `level`, not across them
+        ks: [10, 15, 30]
+
+  B3_generative_cortex:
+    enabled: false               # needs the cortex snRNA-seq folder; GPU
+    type: generative
+    dataset: cortex
+    section: "Benchmark 3: generative tools (cortex)"
+    params:
+      tools: [scsemiprofiler, bulk2space]
+      level: depth1
+      bulk_kind: polyA_bulk
+      compare_with: B3_sampling_cortex
+      realism:
+        gene_sets:
+          file:
+            - ../data/gene_sets/h.all.symbols.gmt
+            - ../data/gene_sets/green2024_dlpfc_states.gmt
+          sets: []
+        pathway_within: true
         ks: [10, 15, 30]
 
   # ---- Supporting material: tumours ----------------------------------------

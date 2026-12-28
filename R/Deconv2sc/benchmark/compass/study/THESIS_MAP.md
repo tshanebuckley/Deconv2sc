@@ -1,9 +1,9 @@
 # Thesis map: section → test → command → output
 
-Every command runs from this folder (`R/Deconv2sc/benchmark/compass/study/`) after
+Every command runs from `crc/config/` (the config folder, unzipped from config.zip on CRC) after
 `compass study validate study.yml` reports `config OK`. A test also runs what it is built
 on (its `from:`), and cached tasks are reused, so the commands can be run in any order.
-Outputs land in `results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
+Outputs land in `crc/results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
 
 Each command submits Nextflow itself as a small Slurm job (`slurm.head` in execution.yml) and
 returns at once with its job id, log file and `squeue`/`scancel` commands; nothing has to stay
@@ -24,7 +24,12 @@ per-unit outputs are under `units/<unit>/`.
 | Benchmark 2: calibration against snRNA-seq (cortex) | `B2_calibration_cortex_sn` (disabled) | `compass study run study.yml --only B2_calibration_cortex_sn` | as above |
 | Benchmark 3: atlas sampling (iMGL) | `B3_sampling_imgl` | `compass study run study.yml --only B3_sampling_imgl` | `units/<unit>/metrics.csv`, `realism.csv`, `weights.csv`, `samples/`; `scores.csv`, `tests.csv` (each arm vs deconv), `realism_pathways.csv`, `figure_realism.png` |
 | Benchmark 3: atlas sampling (cortex) | `B3_sampling_cortex` (disabled) | `compass study run study.yml --only B3_sampling_cortex` | as for iMGL; pathway covariance within each cell type |
+| Benchmark 3: generative tools (cortex) | `B3_generative_cortex` (disabled) | `compass study run study.yml --only B3_generative_cortex` | as for iMGL |
 | Benchmark 3: generative tools (iMGL) | `B3_generative_imgl` | `compass study run study.yml --only B3_generative_imgl` | `units/<unit>/<tool>/` generated cells; `scores.csv` with the sampling arms rescored on each tool's genes, realism metrics included; `realism_pathways.csv`, `figure_realism.png` |
+| Benchmark 4: single-cell realism (iMGL) | `B3_sampling_imgl`, `B3_generative_imgl` | same runs as Benchmark 3 | `realism.csv` per unit (knn_k10/15/30, sparsity_mae, zero fractions, pathway_cov_rel); `scores.csv` and `tests.csv` columns of those names; `realism_pathways.csv` (rel_cov per gene set and arm); `figure_realism.png`; arm `real_split` = ceiling |
+| Benchmark 4: single-cell realism (cortex) | `B3_sampling_cortex`, `B3_generative_cortex` (disabled) | same runs as Benchmark 3 (cortex) | as for iMGL; pathway covariance within each cell type |
+| Benchmark 5: biological realizability (iMGL) | `B3_sampling_imgl`, `B3_generative_imgl` | same runs as Benchmark 3 | `realizability`, `nn_dist_ratio` columns in `realism.csv`, `scores.csv`, `tests.csv`; `figure_realism.png` |
+| Benchmark 5: biological realizability (cortex) | `B3_sampling_cortex`, `B3_generative_cortex` (disabled) | same runs as Benchmark 3 (cortex) | as for iMGL |
 | Supporting: breast real-bulk deconvolution | `S_deconv_brca14` | `compass study run study.yml --only S_deconv_brca14` | as Benchmark 1 |
 | Supporting: breast calibration | `S_calibration_brca14` | `compass study run study.yml --only S_calibration_brca14` | as Benchmark 2 |
 | Supporting: ovarian bulk types | `S_deconv_hgsoc` | `compass study run study.yml --only S_deconv_hgsoc` | as Benchmark 1, per bulk type |
@@ -65,7 +70,7 @@ sample is first cut at random to that half's size.
 | `pathway_cov_rel` | median over gene sets of the relative Frobenius error of the gene-gene covariance; per set in `realism_pathways.csv` |
 
 Before the thesis run, download the MSigDB Hallmark GMT into
-`gene_sets/` (see `gene_sets/README.md`); `compass study validate` reports it
+`gene_sets/` (see `crc/data/gene_sets/README.md`); `compass study validate` reports it
 until it is there.
 
 ## Cortex (DLPFC) run
@@ -76,8 +81,8 @@ The cortex tests are disabled until the single-nucleus data are in place. The bu
 1. Download `sce_DLPFC_annotated.zip` by hand (link in `datasets/cortex.yml`), unzip it, and copy the
    folder next to the other cortex files; set `single_cell.file` in `datasets/cortex.yml` to it.
 2. Download Supplementary Table 2 of Green et al. 2024 (doi:10.1038/s41586-024-07871-6) into
-   `gene_sets/`; it is converted to `gene_sets/green2024_dlpfc_states.gmt` (see `gene_sets/README.md`).
+   `crc/data/gene_sets/`; it is converted to `gene_sets/green2024_dlpfc_states.gmt` (see `crc/data/gene_sets/README.md`).
 3. In `study.yml`, set `enabled: true` (or delete the `enabled: false` line) for `B1_deconv_cortex`,
-   `B1_known_truth_cortex`, `B2_calibration_cortex_rnascope`, `B2_calibration_cortex_sn` and
-   `B3_sampling_cortex`.
+   `B1_known_truth_cortex`, `B2_calibration_cortex_rnascope`, `B2_calibration_cortex_sn`,
+   `B3_sampling_cortex` and `B3_generative_cortex`.
 4. `compass study validate study.yml`, then run them in that order with `--only`.

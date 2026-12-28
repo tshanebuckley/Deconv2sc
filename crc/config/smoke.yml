@@ -15,9 +15,9 @@
 #  PATHS: absolute as written, or relative to THIS file.
 # ===========================================================================
 name: smoke
-out_dir: "results"
+out_dir: "../results"
 execution: "execution.yml"
-compass_method: "../methods/compass.yml"
+compass_method: "../../R/Deconv2sc/benchmark/compass/methods/compass.yml"
 
 datasets:
   imgl: "datasets/imgl.yml"

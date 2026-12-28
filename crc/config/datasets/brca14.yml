@@ -7,7 +7,7 @@ name: brca14
 description: "Breast cancer: 14 verified bulk/single-cell pairs"
 
 single_cell:
-  file: "../../../../../../../../data/brca/brca_seurat.rds"
+  file: "../../data/brca14/brca_seurat.rds"
   format: seurat
   assay: RNA
   counts: counts
@@ -23,7 +23,7 @@ single_cell:
 bulk:
   kinds:
     bulk:
-      file: "../../../../../../../../data/brca/brca_bulk_counts.tsv"
+      file: "../../data/brca14/brca_bulk_counts.tsv"
       format: tsv
       scale: counts
       gene_ids: symbol

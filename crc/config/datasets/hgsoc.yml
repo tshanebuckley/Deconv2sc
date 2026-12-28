@@ -7,7 +7,7 @@ name: hgsoc
 description: "Ovarian: dissociated-cell poly-A and ribo bulk, intact-chunk ribo bulk"
 
 single_cell:
-  file: "../../../../../../../../data/hgsoc/hgsoc_sc_clustered.rds"
+  file: "../../data/hgsoc/hgsoc_sc_clustered.rds"
   format: seurat
   assay: RNA
   counts: counts
@@ -28,32 +28,32 @@ single_cell:
 bulk:
   kinds:
     dissociated_polyA:
-      file: "../../../../../../../../.cache/hgsoc-raw"     # folder with the GEO STAR files
+      file: "../../data/hgsoc/raw"     # folder with the GEO STAR files
       format: star_dir
       pattern: "bulk_dissociated_polyA_{unit}_STAR"   # regex; {unit} is the tumour id
       column: 4                                      # ReadsPerGene column (reverse strand)
       scale: counts
       sample_to_unit: {identity: true}
       # Ensembl -> symbol from a 10x features file (column 1 -> column 2)
-      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+      gene_map: {file: "../../data/hgsoc/raw/GSM6720925_single_cell_features_2251.tsv.gz",
                  from_column: 1, to_column: 2}
     dissociated_ribo:
-      file: "../../../../../../../../.cache/hgsoc-raw"
+      file: "../../data/hgsoc/raw"
       format: star_dir
       pattern: "bulk_dissociated_ribo_{unit}_STAR"
       column: 4
       scale: counts
       sample_to_unit: {identity: true}
-      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+      gene_map: {file: "../../data/hgsoc/raw/GSM6720925_single_cell_features_2251.tsv.gz",
                  from_column: 1, to_column: 2}
     chunk_ribo:
-      file: "../../../../../../../../.cache/hgsoc-raw"
+      file: "../../data/hgsoc/raw"
       format: star_dir
       pattern: "bulk_chunk_ribo_{unit}_STAR"
       column: 4
       scale: counts
       sample_to_unit: {identity: true}
-      gene_map: {file: "../../../../../../../../.cache/hgsoc-raw/GSM6720925_single_cell_features_2251.tsv.gz",
+      gene_map: {file: "../../data/hgsoc/raw/GSM6720925_single_cell_features_2251.tsv.gz",
                  from_column: 1, to_column: 2}
 
 truth:
