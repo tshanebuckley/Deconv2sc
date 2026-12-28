@@ -40,7 +40,6 @@ tests:
       # cellGeometry settings per bulk type, over methods/compass.yml settings.real / .pseudo;
       # {} = as configured there. e.g. real: {convert_bulk: "qqmap", count_space: false}
       compass_settings: {real: {}, pseudo: {}}
-      # add cibersortx once datasets/imgl.yml external.cibersortx points at its results
 
   B1_deconv_cortex:
     enabled: false               # needs the snRNA-seq folder (see datasets/cortex.yml)

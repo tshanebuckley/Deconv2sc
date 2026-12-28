@@ -23,6 +23,7 @@ per-unit outputs are under `units/<unit>/`.
 | Benchmark 2: calibration against RNAScope (cortex) | `B2_calibration_cortex_rnascope` (disabled) | `compass study run study.yml --only B2_calibration_cortex_rnascope` | as above |
 | Benchmark 2: calibration against snRNA-seq (cortex) | `B2_calibration_cortex_sn` (disabled) | `compass study run study.yml --only B2_calibration_cortex_sn` | as above |
 | Benchmark 3: atlas sampling (iMGL) | `B3_sampling_imgl` | `compass study run study.yml --only B3_sampling_imgl` | `units/<unit>/metrics.csv`, `realism.csv`, `weights.csv`, `samples/`; `scores.csv`, `tests.csv` (each arm vs deconv), `realism_pathways.csv`, `figure_realism.png` |
+| Benchmark 3: atlas sampling (cortex) | `B3_sampling_cortex` (disabled) | `compass study run study.yml --only B3_sampling_cortex` | as for iMGL; pathway covariance within each cell type |
 | Benchmark 3: generative tools (iMGL) | `B3_generative_imgl` | `compass study run study.yml --only B3_generative_imgl` | `units/<unit>/<tool>/` generated cells; `scores.csv` with the sampling arms rescored on each tool's genes, realism metrics included; `realism_pathways.csv`, `figure_realism.png` |
 | Supporting: breast real-bulk deconvolution | `S_deconv_brca14` | `compass study run study.yml --only S_deconv_brca14` | as Benchmark 1 |
 | Supporting: breast calibration | `S_calibration_brca14` | `compass study run study.yml --only S_calibration_brca14` | as Benchmark 2 |
@@ -41,15 +42,6 @@ task finishes and `results/smoke/tests/*/summary.md` exist, start the thesis tes
 1. Set every path in `datasets/*.yml` and `execution.yml` (absolute paths are simplest on CRC).
 2. Pull the images named in `execution.yml` (`apptainer pull docker://ghcr.io/tshanebuckley/compass-r:<version>`, same for `compass-gen`).
 3. `compass study validate study.yml`: it lists every missing path with the file and key, and each test's Slurm options.
-
-## CIBERSORTx (Benchmark 1, optional)
-
-CIBERSORTx needs a personal token, so it runs outside the study:
-
-1. `compass study cibersortx-inputs study.yml --test B1_deconv_imgl --out <folder>` writes reference and mixture
-   files, drawn with the same reference cells as every other method (draw 1).
-2. Follow `<folder>/README.md` to run CIBERSORTx (`run_cibersortx.sh <username> <token-file> apptainer`).
-3. Set `external.cibersortx: <folder>` in `datasets/imgl.yml`, add `cibersortx` to the test's `methods`, rerun.
 
 ## Cortex
 
@@ -75,3 +67,17 @@ sample is first cut at random to that half's size.
 Before the thesis run, download the MSigDB Hallmark GMT into
 `gene_sets/` (see `gene_sets/README.md`); `compass study validate` reports it
 until it is there.
+
+## Cortex (DLPFC) run
+
+The cortex tests are disabled until the single-nucleus data are in place. The bulk
+(`rse_gene.rds`) and RNAScope (`RNAScope_prop.csv`) files are already prepared.
+
+1. Download `sce_DLPFC_annotated.zip` by hand (link in `datasets/cortex.yml`), unzip it, and copy the
+   folder next to the other cortex files; set `single_cell.file` in `datasets/cortex.yml` to it.
+2. Download Supplementary Table 2 of Green et al. 2024 (doi:10.1038/s41586-024-07871-6) into
+   `gene_sets/`; it is converted to `gene_sets/green2024_dlpfc_states.gmt` (see `gene_sets/README.md`).
+3. In `study.yml`, set `enabled: true` (or delete the `enabled: false` line) for `B1_deconv_cortex`,
+   `B1_known_truth_cortex`, `B2_calibration_cortex_rnascope`, `B2_calibration_cortex_sn` and
+   `B3_sampling_cortex`.
+4. `compass study validate study.yml`, then run them in that order with `--only`.
