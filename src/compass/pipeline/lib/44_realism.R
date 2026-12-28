@@ -129,10 +129,127 @@ realism_metrics <- function(S, R, hv, gene_sets = list(), ks = c(10, 15, 30), np
       sparsity_mae = mean(abs(zs - zr)), zero_frac_sample = mean(zs), zero_frac_real = mean(zr),
       pathway_cov_rel = if (nrow(pw)) stats::median(pw$rel_cov, na.rm = TRUE) else NA_real_,
       n_real_ref = ncol(R), n_sample = ncol(S))),
-    pathways = pw
+    pathways = pw,
+    nn_ratio = d_s / tau   # each sample cell's nearest-real distance over tau (Benchmark 5 figure)
   )
 }
 
 REALISM_METRICS <- c("knn_k10", "knn_k15", "knn_k30", "realizability", "nn_dist_ratio", "sparsity_mae", "pathway_cov_rel")
 REALISM_LOWER <- c("nn_dist_ratio", "sparsity_mae", "pathway_cov_rel")
 REALISM_EXTRA <- c("zero_frac_sample", "zero_frac_real")   # reported, not tested
+
+
+# ---------------------------------------------------------------------------
+# Figures for Benchmark 4 (single-cell realism) and Benchmark 5 (biological
+# realizability). sc: per-unit scores (one row per unit x arm [x genes]);
+# pw: per-unit pathway table; nn: per-cell nearest-real distance / tau.
+# ---------------------------------------------------------------------------
+.arm_levels <- function(a) {
+  lead <- intersect(c("real_split", "oracle", "deconv_weighted", "deconv", "naive"), a)
+  c(lead, sort(setdiff(a, lead)))
+}
+.arm_label <- function(a) ifelse(a == "real_split", "real vs real\n(ceiling)", gsub("_", " ", a))
+
+.strip_panel <- function(d, metric, label, facet_cols = NULL) {
+  d <- d[is.finite(d[[metric]]), , drop = FALSE]
+  if (!nrow(d)) return(NULL)
+  # spread each arm's units evenly around its slot (rule: countable replicates)
+  d <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(c(facet_cols, "arm")))) |>
+    dplyr::mutate(xo = as.numeric(arm) + if (dplyr::n() > 1) seq(-0.18, 0.18, length.out = dplyr::n())[rank(.data[[metric]], ties.method = "first")] else 0) |>
+    dplyr::ungroup()
+  med <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(c(facet_cols, "arm")))) |>
+    dplyr::summarise(m = stats::median(.data[[metric]]), .groups = "drop")
+  g <- ggplot2::ggplot() +
+    ggplot2::geom_segment(data = med, ggplot2::aes(x = as.numeric(arm) - 0.3, xend = as.numeric(arm) + 0.3, y = m, yend = m,
+                                                   colour = arm == "real_split"), linewidth = 0.8) +
+    ggplot2::geom_point(data = d, ggplot2::aes(xo, .data[[metric]], colour = arm == "real_split"), size = 1.3, alpha = 0.85) +
+    ggplot2::scale_colour_manual(values = c(`FALSE` = "#3B3B3B", `TRUE` = "#8C8C8C"), guide = "none") +
+    ggplot2::scale_x_continuous(breaks = seq_along(levels(d$arm)), labels = .arm_label(levels(d$arm)), expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.06)) +
+    ggplot2::labs(x = NULL, y = NULL, title = label) +
+    ggplot2::theme_classic(base_size = 9) +
+    ggplot2::theme(plot.title = ggplot2::element_text(size = 9, hjust = 0), axis.text = ggplot2::element_text(size = 7),
+                   axis.text.x = ggplot2::element_text(angle = 35, hjust = 1), strip.background = ggplot2::element_blank(),
+                   strip.text = ggplot2::element_text(size = 8, hjust = 0), panel.grid.major.y = ggplot2::element_line(colour = "grey92", linewidth = 0.3))
+  if (length(facet_cols)) g <- g + ggplot2::facet_wrap(stats::as.formula(paste("~", facet_cols)), nrow = 1)
+  g
+}
+
+plot_benchmark45 <- function(sc, pw, nn, out, test_id, facet_cols = NULL) {
+  if (!all(c("knn_k15", "realizability") %in% names(sc))) return(invisible(NULL))
+  sc$arm <- factor(sc$arm, levels = .arm_levels(unique(sc$arm)))
+  nu <- length(unique(sc$unit))
+  cap <- paste0(test_id, ": n = ", nu, " held-out units; points = units (mean over seeds), bars = medians. ",
+                "Ceiling = the unit's other half of real cells, scored the same way.")
+  wrapc <- function(x) paste(strwrap(x, 130), collapse = "\n")
+  cap <- wrapc(cap)
+  b4 <- list(c("knn_k10", "Neighbourhood overlap,\nk = 10 (higher = better)"), c("knn_k15", "Neighbourhood overlap,\nk = 15 (higher = better)"),
+             c("knn_k30", "Neighbourhood overlap,\nk = 30 (higher = better)"), c("sparsity_mae", "Zero-fraction error\n(lower = better)"),
+             c("pathway_cov_rel", "Pathway covariance error, median\nover gene sets (lower = better)"))
+  p4 <- Filter(Negate(is.null), lapply(b4, function(m) if (m[1] %in% names(sc)) .strip_panel(sc, m[1], m[2], facet_cols)))
+  w <- if (length(facet_cols)) 7.2 else 7.2
+  if (length(p4)) {
+    nf <- if (length(facet_cols)) length(unique(sc[[facet_cols]])) else 1
+    f4 <- patchwork::wrap_plots(p4, ncol = if (nf > 1) 1 else 3) +
+      patchwork::plot_annotation(tag_levels = "a", caption = cap,
+                                 theme = ggplot2::theme(plot.caption = ggplot2::element_text(size = 7, hjust = 0))) &
+      ggplot2::theme(plot.tag = ggplot2::element_text(size = 10, face = "bold"))
+    h <- if (nf > 1) 2.1 * length(p4) else 5.4
+    ggplot2::ggsave(file.path(out, "figure_benchmark4.png"), f4, width = w, height = h, dpi = 300)
+  }
+  # pathway heatmap: median relative covariance error per gene set and arm
+  if (!is.null(pw) && nrow(pw)) {
+    gcol <- intersect(c("genes", "arm"), names(pw))
+    hm <- pw |> dplyr::group_by(dplyr::across(dplyr::all_of(c(gcol, "gene_set")))) |>
+      dplyr::summarise(rel = stats::median(rel_cov, na.rm = TRUE), .groups = "drop")
+    hm$arm <- factor(hm$arm, levels = .arm_levels(unique(hm$arm)))
+    ordr <- hm |> dplyr::filter(arm == "real_split") |> dplyr::group_by(gene_set) |> dplyr::summarise(r = stats::median(rel))
+    hm$gene_set <- factor(hm$gene_set, levels = if (nrow(ordr)) ordr$gene_set[order(ordr$r)] else sort(unique(hm$gene_set)))
+    gh <- ggplot2::ggplot(hm, ggplot2::aes(arm, gene_set, fill = rel)) + ggplot2::geom_tile(colour = "white") +
+      ggplot2::geom_text(ggplot2::aes(label = formatC(rel, digits = 2, format = "f"), colour = rel > stats::median(rel)), size = 2.4) +
+      ggplot2::scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "white"), guide = "none") +
+      ggplot2::scale_fill_viridis_c(name = "Relative\ncovariance error\n(lower = better)", option = "viridis") +
+      ggplot2::scale_x_discrete(labels = .arm_label) +
+      ggplot2::labs(x = NULL, y = NULL, caption = paste0(test_id, ": median over ", nu, " held-out units; sets ordered by the ceiling's error")) +
+      ggplot2::theme_minimal(base_size = 9) +
+      ggplot2::theme(axis.text = ggplot2::element_text(size = 7), axis.text.x = ggplot2::element_text(angle = 35, hjust = 1),
+                     panel.grid = ggplot2::element_blank(), plot.caption = ggplot2::element_text(size = 7, hjust = 0),
+                     legend.title = ggplot2::element_text(size = 8), legend.text = ggplot2::element_text(size = 7))
+    if ("genes" %in% names(hm)) gh <- gh + ggplot2::facet_wrap(~ genes, nrow = 1, scales = "free_x")
+    ggplot2::ggsave(file.path(out, "figure_benchmark4_pathways.png"), gh,
+                    width = 7.2, height = max(2.6, 1.3 + 0.3 * length(unique(hm$gene_set))), dpi = 300)
+  }
+  # Benchmark 5
+  p5 <- list(.strip_panel(sc, "realizability", "Realizability: share of cells\nwithin tau (higher = better)", facet_cols),
+             .strip_panel(sc, "nn_dist_ratio", "Nearest-real distance ratio\n(1 = as close as real cells are)", facet_cols))
+  p5 <- Filter(Negate(is.null), p5)
+  if (!is.null(nn) && nrow(nn)) {
+    nn$arm <- factor(nn$arm, levels = .arm_levels(unique(nn$arm)))
+    lt <- stats::setNames(rep(c("solid", "22", "42", "12", "4212", "1343"), length.out = nlevels(nn$arm)), levels(nn$arm))
+    cl <- stats::setNames(c("#8C8C8C", "#1B9E77", "#D95F02", "#7570B3", "#E7298A", "#66A61E", "#E6AB02", "#A6761D")[seq_len(nlevels(nn$arm))], levels(nn$arm))
+    ge <- ggplot2::ggplot(nn, ggplot2::aes(pmin(ratio, 4), colour = arm, linetype = arm)) +
+      ggplot2::stat_ecdf(linewidth = 0.6) +
+      ggplot2::geom_vline(xintercept = 1, colour = "grey40", linewidth = 0.4) +
+      ggplot2::annotate("text", x = 1.04, y = 0.04, label = "tau", hjust = 0, size = 2.5, colour = "grey30") +
+      ggplot2::scale_colour_manual(values = cl, labels = .arm_label, name = NULL) +
+      ggplot2::scale_linetype_manual(values = lt, labels = .arm_label, name = NULL) +
+      ggplot2::labs(x = "Distance to nearest real cell / tau (capped at 4)", y = "Share of cells",
+                    title = "Distance of each cell to the nearest real cell") +
+      ggplot2::theme_classic(base_size = 9) +
+      ggplot2::theme(plot.title = ggplot2::element_text(size = 9, hjust = 0), axis.text = ggplot2::element_text(size = 7),
+                     legend.text = ggplot2::element_text(size = 7), legend.key.width = ggplot2::unit(1.4, "lines"),
+                     legend.position = "right", strip.background = ggplot2::element_blank(), strip.text = ggplot2::element_text(size = 8, hjust = 0))
+    if (length(facet_cols) && facet_cols %in% names(nn)) ge <- ge + ggplot2::facet_wrap(stats::as.formula(paste("~", facet_cols)), nrow = 1)
+    p5 <- c(p5, list(ge))
+  }
+  if (length(p5)) {
+    nf5 <- if (length(facet_cols)) length(unique(sc[[facet_cols]])) else 1
+    lay <- if (nf5 > 1) NULL else "AB\nCC"
+    f5 <- (if (is.null(lay)) patchwork::wrap_plots(p5, ncol = 1) else patchwork::wrap_plots(p5, design = lay)) +
+      patchwork::plot_annotation(tag_levels = "a", caption = paste0(cap, "\ntau = 95th percentile of the real cells' own nearest-real-neighbour distances."),
+                                 theme = ggplot2::theme(plot.caption = ggplot2::element_text(size = 7, hjust = 0))) &
+      ggplot2::theme(plot.tag = ggplot2::element_text(size = 10, face = "bold"))
+    ggplot2::ggsave(file.path(out, "figure_benchmark5.png"), f5, width = 7.2, height = if (nf5 > 1) 2.4 * length(p5) else 5.8, dpi = 300)
+  }
+  invisible(NULL)
+}

@@ -78,7 +78,7 @@ rz <- tp$realism; gsets <- read_gene_sets(rz$gene_sets)
 halves <- split_real(real, seed = sum(utf8ToInt(u)))
 g_rz <- rownames(X)[Matrix::rowSums(X[, real, drop = FALSE] != 0) > 0]   # genes expressed in the unit
 R_rz <- X[g_rz, halves$ref]; hv_rz <- top_hvgs(R_rz, rz$hvgs)
-rz_rows <- list(); pw_rows <- list(); n_rz <- min(length(halves$ceiling), tp$n_cells)
+rz_rows <- list(); pw_rows <- list(); nn_rows <- list(); n_rz <- min(length(halves$ceiling), tp$n_cells)
 wi <- isTRUE(rz$pathway_within)   # pathway covariance within each state (multi-cell-type tissue)
 R_st <- if (wi) meta[[lv]][match(halves$ref, meta$cell)] else NULL
 score_rz <- function(cells, arm, seed) {
@@ -87,6 +87,7 @@ score_rz <- function(cells, arm, seed) {
                        S_states = if (wi) meta[[lv]][match(cs, meta$cell)] else NULL, R_states = R_st)
   rz_rows[[length(rz_rows) + 1]] <<- dplyr::mutate(r$summary, unit = u, level = lv, arm = arm, seed = seed)
   if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, arm = arm, seed = seed)
+  nn_rows[[length(nn_rows) + 1]] <<- tibble::tibble(unit = u, arm = arm, seed = seed, ratio = signif(r$nn_ratio, 4))
 }
 for (a in names(arms)) for (s in seq_len(tp$seeds)) {
   set.seed(1000 * s + sum(utf8ToInt(u)))
@@ -101,5 +102,6 @@ for (a in names(arms)) for (s in seq_len(tp$seeds)) {
 score_rz(halves$ceiling, "real_split", 1L)   # cut to n_rz inside, like every arm
 readr::write_csv(dplyr::bind_rows(rz_rows), file.path(out, "realism.csv"))
 readr::write_csv(dplyr::bind_rows(pw_rows), file.path(out, "realism_pathways.csv"))
+readr::write_csv(dplyr::bind_rows(nn_rows), file.path(out, "realism_nn.csv.gz"))   # per-cell distance / tau
 readr::write_csv(dplyr::bind_rows(rows), file.path(out, "metrics.csv"))
 say("sampling: unit ", u, " gamma ", pick$gamma, " ESS ", round(pick$ess_all, 2), " fit r ", round(pick$fit_r, 2))

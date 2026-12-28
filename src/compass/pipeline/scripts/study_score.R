@@ -46,7 +46,7 @@ if (t$type == "heldout_deconv") {
   cmp <- list.dirs(getarg("--compare", "compare"), recursive = FALSE)
   kind <- t$params$bulk_kind %||% names(b$bulk)[1]
   bsamp <- b$bulk_samples[b$bulk_samples$kind == kind, ]
-  rows <- list(); pw_rows <- list()
+  rows <- list(); pw_rows <- list(); nn_rows <- list()
   rz <- t$params$realism; gsets <- read_gene_sets(rz$gene_sets)
   for (d in ud) {
     u <- basename(d)
@@ -74,6 +74,7 @@ if (t$type == "heldout_deconv") {
         r <- realism_metrics(M, R_rz, hv_rz, gsets, unlist(rz$ks), rz$npc, rz$quantile,
                              S_states = if (wi) states else NULL, R_states = R_st)
         if (nrow(r$pathways)) pw_rows[[length(pw_rows) + 1]] <<- dplyr::mutate(r$pathways, unit = u, genes = tool, arm = arm, seed = seed)
+        nn_rows[[length(nn_rows) + 1]] <<- tibble::tibble(unit = u, genes = tool, arm = arm, seed = seed, ratio = signif(r$nn_ratio, 4))
         r$summary
       }
       gcols <- realism_subset(seq_len(ncol(gm)), n_rz)
@@ -92,7 +93,7 @@ if (t$type == "heldout_deconv") {
       }
     }
   }
-  pw <- dplyr::bind_rows(pw_rows)
+  pw <- dplyr::bind_rows(pw_rows); nn <- dplyr::bind_rows(nn_rows); fcol <- "genes"
   sc <- dplyr::bind_rows(rows) |> dplyr::group_by(unit, level, genes, arm) |>
     dplyr::summarise(dplyr::across(dplyr::any_of(c(CELL_METRICS, REALISM_METRICS, REALISM_EXTRA)), ~ mean(.x, na.rm = TRUE)), n_seeds = dplyr::n(), .groups = "drop")
   groups <- c("level", "genes"); by <- "arm"
@@ -109,7 +110,7 @@ if (t$type == "heldout_deconv") {
         dplyr::summarise(dplyr::across(dplyr::any_of(c(REALISM_METRICS, REALISM_EXTRA)), ~ mean(.x, na.rm = TRUE)), .groups = "drop")
       sc <- dplyr::full_join(sc, rzs, by = c("unit", "level", "arm"))
     }
-    pw <- rd("realism_pathways.csv")
+    pw <- rd("realism_pathways.csv"); nn <- rd("realism_nn.csv.gz"); fcol <- NULL
     groups <- "level"; by <- "arm"; base <- "deconv"
   }
   metrics <- c(CELL_METRICS, REALISM_METRICS); lower <- c(CELL_LOWER, REALISM_LOWER)
@@ -134,14 +135,9 @@ if (exists("pw") && !is.null(pw) && nrow(pw)) {
                      delta_cov = stats::median(delta_cov, na.rm = TRUE), n_units = dplyr::n_distinct(unit), .groups = "drop")
   readr::write_csv(pw_med, file.path(out, "realism_pathways.csv"))
 }
-if (any(c("realizability", "knn_k15") %in% names(sc))) {
-  rl <- sc |> tidyr::pivot_longer(dplyr::any_of(c("knn_k15", "realizability")), names_to = "metric", values_to = "value")
-  gr <- ggplot(rl, aes(.data[[by]], value)) + geom_boxplot(outlier.shape = NA, colour = "grey50") +
-    geom_point(aes(colour = unit), position = position_jitter(width = 0.15, height = 0, seed = 1), size = 1.4) +
-    facet_grid(stats::as.formula(paste("metric ~", paste(groups, collapse = " + "))), scales = "free_y") +
-    labs(x = NULL, y = NULL, title = paste0(t$id, ": neighbourhood overlap (k = 15) and realizability; real_split = real-vs-real ceiling"), colour = "unit") +
-    theme_bw(base_size = 9) + theme(axis.text.x = element_text(angle = 40, hjust = 1))
-  ggsave(file.path(out, "figure_realism.png"), gr, width = 10, height = 6, dpi = 200)
+if (t$type %in% c("sampling", "generative")) {
+  plot_benchmark45(sc, if (exists("pw")) pw else NULL, if (exists("nn")) nn else NULL, out, t$id,
+                   facet_cols = if (exists("fcol")) fcol else NULL)
 }
 
 # figure: per-unit values of the headline metric by arm/method
