@@ -151,9 +151,11 @@ tests:
       realism:
         gene_sets:
           file:
-            - ../data/gene_sets/h.all.symbols.gmt          # same 8 Hallmark sets as iMGL
-            - ../data/gene_sets/green2024_dlpfc_states.gmt # DLPFC subpopulation markers (see gene_sets/README.md)
-          sets: []              # empty = every set in both files
+            - ../data/gene_sets/h.all.symbols.gmt          # all 50 Hallmark sets (sets: [] below)
+            # Hallmark only for now. Uncomment once Green 2024 Supp. Table 2 is converted
+            # (see gene_sets/README.md); nothing else changes:
+            # - ../data/gene_sets/green2024_dlpfc_states.gmt # DLPFC subpopulation markers
+          sets: []              # empty = every set in the files above
         pathway_within: true    # covariance within each cell type at `level`, not across them
         ks: [10, 15, 30]
 
@@ -171,7 +173,7 @@ tests:
         gene_sets:
           file:
             - ../data/gene_sets/h.all.symbols.gmt
-            - ../data/gene_sets/green2024_dlpfc_states.gmt
+            # - ../data/gene_sets/green2024_dlpfc_states.gmt   # as in B3_sampling_cortex
           sets: []
         pathway_within: true
         ks: [10, 15, 30]
