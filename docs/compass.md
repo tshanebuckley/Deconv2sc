@@ -233,6 +233,7 @@ fixed type, every setting in YAML. The thesis project is `R/Deconv2sc/benchmark/
 compass study types                          # test types and their default params
 compass study list     <study.yml>           # tests, sections, the command for each
 compass study validate <study.yml> [--only <test>]
+compass study preprocess <preprocess.yml> [--only <dataset>] [--here] [--dry-run]   # GEO downloads -> processed inputs
 compass study run      <study.yml> [--only <test>] [--stub] [--dry-run]
 compass study figures  <study.yml> [--only <test>] [-b <benchmark>] [--out <folder>] [--host]
 compass study cibersortx-inputs <study.yml> --test <heldout_deconv test> --out <folder> [--host]

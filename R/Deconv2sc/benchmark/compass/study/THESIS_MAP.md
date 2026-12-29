@@ -75,7 +75,8 @@ task finishes and `results/smoke/tests/*/summary.md` exist, start the thesis tes
 
 1. Set every path in `datasets/*.yml` and `execution.yml` (absolute paths are simplest on CRC).
 2. Pull the images named in `execution.yml` (`apptainer pull docker://ghcr.io/tshanebuckley/compass-r:<version>`, same for `compass-gen`).
-3. `compass study validate study.yml`: it lists every missing path with the file and key, and each test's Slurm options.
+3. `compass study preprocess preprocess.yml`: one Slurm job per dataset builds the processed files from the GEO downloads in `crc/data/` (see `R/Deconv2sc/benchmark/compass/preprocess/README.md`). Wait for the jobs to finish.
+4. `compass study validate study.yml`: it lists every missing path with the file and key, and each test's Slurm options.
 
 ## Cortex
 

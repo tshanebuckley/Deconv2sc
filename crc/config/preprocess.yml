@@ -1,0 +1,49 @@
+# ===========================================================================
+#  preprocess.yml -- turn the GEO downloads in crc/data/ into the processed
+#  files the dataset YAMLs name. Run once, before `compass study run`:
+#
+#    compass study preprocess preprocess.yml                 # one Slurm job per dataset
+#    compass study preprocess preprocess.yml --only imgl     # one dataset
+#    compass study preprocess preprocess.yml --dry-run       # print the job scripts only
+#    compass study preprocess preprocess.yml --here          # run in this shell, no Slurm
+#
+#  Each job runs one script of R/Deconv2sc/benchmark/compass/preprocess/ in
+#  execution.yml's `r` container. Slurm account / cluster / partition and the
+#  job size come from execution.yml (slurm.defaults, then slurm.steps.preprocess).
+#  PATHS: absolute as written, or relative to THIS file. No environment
+#  variables are read.
+#  The cortex dataset needs no preprocessing: its three downloads are read as they are.
+# ===========================================================================
+execution: "execution.yml"
+scripts_dir: "../../R/Deconv2sc/benchmark/compass/preprocess"
+setup: []            # shell lines run first in each job, e.g. ["module load apptainer"]
+
+datasets:
+  imgl:
+    script: imgl.R
+    data_dir: "../data/imgl"          # holds GSE226077_RAW.tar (single cell), GSE226076_RAW.tar (bulk)
+    # writes imgl_seurat.rds, imgl_bulk_tpm.tsv (and unpacks sc-raw/, bulk-raw/)
+    params:
+      min_features: 500               # keep cells with at least this many genes
+      max_mt: 15                      # ... and less than this % mitochondrial counts
+      npcs: 30                        # principal components computed
+      dims: 20                        # PCs used for the neighbour graph and UMAP
+      resolutions: "0.2,0.4,0.8"      # Louvain resolutions -> depth1, depth2, depth3
+      seed: 42
+  brca14:
+    script: brca14.R
+    data_dir: "../data/brca14"        # holds GSE176078_Wu_etal_2021_BRCA_scRNASeq.tar.gz and ..._bulkRNAseq_raw_counts.txt.gz
+    # writes brca_seurat.rds, brca_bulk_counts.tsv (the authors' counts and labels, unfiltered)
+    params: {}
+  hgsoc:
+    script: hgsoc.R
+    data_dir: "../data/hgsoc"         # holds GSE217517_RAW.tar
+    # writes raw/ (unpacked; the bulk STAR files are read from it) and hgsoc_sc_clustered.rds
+    params:
+      min_cells: 3                    # per tumour, keep genes seen in at least this many cells
+      min_features: 200
+      max_mt: 20
+      npcs: 30
+      dims: 25
+      resolution: 0.3                 # its clusters are mapped to cell types in datasets/hgsoc.yml
+      seed: 42

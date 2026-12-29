@@ -85,3 +85,4 @@ slurm:
     score:   {cpus: 1, memory: "32 GB", time: "2h"}
     derive:  {cpus: 1, memory: "16 GB", time: "1h"}
     figures: {cpus: 1, memory: "4 GB",  time: "20m"}   # one figure script over a test's published tables
+    preprocess: {cpus: 2, memory: "64 GB", time: "3h"}   # `compass study preprocess`: one job per dataset
