@@ -42,7 +42,6 @@ tests:
       compass_settings: {real: {}, pseudo: {}}
 
   B1_deconv_cortex:
-    enabled: false               # needs the snRNA-seq folder (see datasets/cortex.yml)
     type: heldout_deconv
     dataset: cortex
     section: "Benchmark 1: bulk deconvolution (cortex)"
@@ -53,7 +52,6 @@ tests:
       reference_draws: 5          # cellGeometry gets 5 independent reference draws; other methods draw 1
 
   B1_known_truth_cortex:
-    enabled: false
     type: known_truth
     dataset: cortex
     from: B1_deconv_cortex
@@ -76,7 +74,6 @@ tests:
     params: {level: depth2, method: cellGeometry, target: bulk}
 
   B2_calibration_cortex_rnascope:
-    enabled: false
     type: calibration
     dataset: cortex
     from: B1_deconv_cortex
@@ -84,7 +81,6 @@ tests:
     params: {level: depth1, method: cellGeometry, target: polyA_bulk, truth: rnascope}
 
   B2_calibration_cortex_sn:
-    enabled: false
     type: calibration
     dataset: cortex
     from: B1_deconv_cortex
@@ -139,7 +135,6 @@ tests:
       realism: *realism                # same realism settings as the sampling test
 
   B3_sampling_cortex:
-    enabled: false               # needs the cortex snRNA-seq folder and a calibration test on cortex
     type: sampling
     dataset: cortex
     from: B2_calibration_cortex_rnascope
@@ -158,7 +153,6 @@ tests:
         ks: [10, 15, 30]
 
   B3_generative_cortex:
-    enabled: false               # needs the cortex snRNA-seq folder; GPU
     type: generative
     dataset: cortex
     section: "Benchmark 3: generative tools (cortex)"
