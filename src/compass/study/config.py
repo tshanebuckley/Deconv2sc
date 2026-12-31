@@ -368,6 +368,8 @@ def load_study(path: Path) -> Study:
             raise ConfigError(f"{path}: missing '{k}'")
     ex = load_study_execution(rel(path, s["execution"]))
     probs += ex.problems
+    if s.get("slurm"):  # this study's own Slurm settings, over execution.yml's
+        ex.slurm = deep_merge(ex.slurm, s["slurm"])
 
     used = {(t or {}).get("dataset") for t in (s["tests"] or {}).values() if (t or {}).get("enabled", True) is not False}
     datasets = {}

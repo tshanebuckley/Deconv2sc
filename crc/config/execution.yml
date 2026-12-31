@@ -90,6 +90,8 @@ slurm:
     submit: true          # false = run Nextflow in the shell that ran the command
     cpus: 1               # Nextflow itself needs little
     memory: "4 GB"
+    # Slurm will not start a job whose time runs into planned maintenance (squeue reason
+    # "Reserved for maintenance"): shorten this, or wait. A study.yml can override any key with its own slurm: block.
     time: "6d"            # must outlast the whole study; keep within the partition's limit (e.g. "6d", "72h")
     # partition: "htc"    # e.g. a long-running partition, if CRC has one
   steps:

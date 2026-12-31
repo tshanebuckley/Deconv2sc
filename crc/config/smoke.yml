@@ -19,6 +19,18 @@ out_dir: "../results"
 execution: "execution.yml"
 compass_method: "../../R/Deconv2sc/benchmark/compass/methods/compass.yml"
 
+# Shorter time limits than execution.yml, for this test only (same keys as its slurm: block).
+# Slurm holds a job as "ReqNodeNotAvail, Reserved for maintenance" when its time limit runs
+# into a planned maintenance; dates: scontrol show reservation
+slurm:
+  head: {time: "12h"}
+  tests:
+    heldout_deconv: {time: "6h"}
+    sampling:       {time: "2h"}
+    generative:     {time: "3h"}
+  steps:
+    prepare: {time: "2h"}
+
 datasets:
   imgl: "datasets/imgl.yml"
 

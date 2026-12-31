@@ -468,11 +468,12 @@ def study_run(
         r = subprocess.run(["sbatch", "--parsable", str(sb)], cwd=launch_dir, capture_output=True, text=True)
         if r.returncode:
             _fail(f"sbatch failed: {r.stderr.strip()}")
-        jid = r.stdout.strip().split(";")[0]
+        jid, _, cl = r.stdout.strip().partition(";")
+        m = f"-M {cl} " if cl else ""
         typer.echo(f"[compass] submitted Nextflow head job {jid}\n"
                    f"  log:      {launch_dir / ('head-' + jid + '.out')}\n"
                    f"  progress: {launch_dir / 'trace.tsv'} (one line per finished task)\n"
-                   f"  check:    squeue -j {jid}      stop: scancel {jid}")
+                   f"  check:    squeue {m}-j {jid}      stop: scancel {m}{jid}")
         raise typer.Exit(0)
     if not dry_run:
         for p in ("apptainer", "singularity"):
@@ -480,6 +481,10 @@ def study_run(
                 _fail(f"`{p}` not found: load its module first, or set apptainer.setup and profile in {st.execution.path}")
     pj, cfg = study_prepare(st, launch_dir)
     cmd = study_command(st, pj, cfg, prof, resume=resume, stub=stub)
+    if "slurm" in prof and not dry_run:
+        from .study.run import with_clusters
+
+        cmd = with_clusters(cmd, st, launch_dir)
     raise typer.Exit(launch(cmd, launch_dir, dry_run))
 
 
