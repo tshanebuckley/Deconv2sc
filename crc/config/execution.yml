@@ -14,13 +14,15 @@
 profile: [slurm, apptainer]
 
 # Container per task label. "r" runs every R step; "gen" runs scSemiProfiler
-# and Bulk2Space. Either a registry address (pulled and cached by Apptainer)
-# or a .sif file you pulled yourself:
-#   apptainer pull compass-r.sif   docker://ghcr.io/tshanebuckley/compass-r:<version>
-#   apptainer pull compass-gen.sif docker://ghcr.io/tshanebuckley/compass-gen:<version>
+# and Bulk2Space. Use .sif files downloaded ONCE, before any job starts: with a
+# registry address (docker://...) each preprocessing job builds its own copy into the
+# shared cache, and one job can replace the image another is running from (R then dies
+# with "bus error"). In the folder below, with the container module loaded:
+#   apptainer pull --disable-cache compass-r_0.2.0.sif   docker://ghcr.io/tshanebuckley/compass-r:0.2.0
+#   apptainer pull --disable-cache compass-gen_0.2.0.sif docker://ghcr.io/tshanebuckley/compass-gen:0.2.0
 containers:
-  r:   "docker://ghcr.io/tshanebuckley/compass-r:0.2.0"
-  gen: "docker://ghcr.io/tshanebuckley/compass-gen:0.2.0"
+  r:   "/ix/hpark/bulk2SC/thesis/containers/compass-r_0.2.0.sif"
+  gen: "/ix/hpark/bulk2SC/thesis/containers/compass-gen_0.2.0.sif"
 
 apptainer:
   # Shell lines run first in EVERY job that starts a container (preprocessing, the head job,

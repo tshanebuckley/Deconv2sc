@@ -608,6 +608,12 @@ def study_preprocess(
             pre = r["command"].split()
         cmd = " ".join(pre[:1] + [shlex.quote(c) for c in pre[1:]] + [shlex.quote(c) for c in [str(script), "--data-dir", str(data), *flags, *lib]])
         jobs.append((name, data, cmd))
+    img = ex.containers["r"]
+    if use_ctr and img and not is_uri(img) and not Path(img).exists():
+        probs.append(f"container image {img} not found: download it first (see containers: in execution.yml)")
+    if use_ctr and img and is_uri(img) and len(jobs) > 1 and not here:
+        probs.append(f"containers.r is a registry address ({img}): jobs started together would overwrite each other's "
+                     "cached image. Download it to a .sif first (see containers: in execution.yml), or use --only")
     if probs:
         for p in probs:
             typer.secho(f"  - {p}", fg=typer.colors.RED, err=True)
