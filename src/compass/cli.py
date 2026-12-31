@@ -53,12 +53,12 @@ def _profile(default: list[str], override: str | None) -> list[str]:
 
 
 def _check_image(image: str | None, profile: list[str]) -> None:
-    if "singularity" in profile and image and not is_uri(image) and not Path(image).exists():
+    if ("singularity" in profile or "apptainer" in profile) and image and not is_uri(image) and not Path(image).exists():
         _fail(
             f"container image not found: {image}\n"
             f"  build it with `compass build-container`, or set container.image in execution.yml"
         )
-    if ("singularity" in profile or "docker" in profile) and not image:
+    if any(p in profile for p in ("singularity", "apptainer", "docker")) and not image:
         _fail("a container profile is selected but execution.yml has no container.image")
 
 
@@ -410,6 +410,7 @@ def study_validate(
     typer.echo(f"  profile: {','.join(st.execution.profile)}")
     for label, img in st.execution.containers.items():
         typer.echo(f"  container[{label}]: {img}")
+    typer.echo(f"  container setup: {' ; '.join(st.execution.apptainer['setup']) or '(none)'}")
     for tid, t in st.tests.items():
         ex = st.execution
         stage_step = "derive" if t["stage"] == "derive" else "unit"
@@ -449,6 +450,7 @@ def study_run(
             typer.secho(f"  - {p}", fg=typer.colors.RED, err=True)
         _fail(f"{len(st.problems)} config problem(s); see `compass study validate {study}`")
     prof = ["stub"] if stub else _profile(st.execution.profile, profile)
+    st.execution.profile = prof  # the setup lines below follow the profile really used
     launch_dir = st.run_dir / ".compass"
     for c in st.execution.caches.values():
         Path(c).mkdir(parents=True, exist_ok=True)
@@ -472,6 +474,10 @@ def study_run(
                    f"  progress: {launch_dir / 'trace.tsv'} (one line per finished task)\n"
                    f"  check:    squeue -j {jid}      stop: scancel {jid}")
         raise typer.Exit(0)
+    if not dry_run:
+        for p in ("apptainer", "singularity"):
+            if p in prof and not shutil.which(p):
+                _fail(f"`{p}` not found: load its module first, or set apptainer.setup and profile in {st.execution.path}")
     pj, cfg = study_prepare(st, launch_dir)
     cmd = study_command(st, pj, cfg, prof, resume=resume, stub=stub)
     raise typer.Exit(launch(cmd, launch_dir, dry_run))
@@ -509,16 +515,16 @@ def study_figures(
     env = os.environ.copy()
     if use_ctr:
         exe = shutil.which("apptainer") or shutil.which("singularity")
-        if not exe and not dry_run:
+        if not exe and not dry_run and not st.execution.apptainer["setup"]:
             _fail("apptainer not found: load it (e.g. `module load apptainer`) or pass --host to use execution.yml's host R")
         b = set(binds(st)) | ({str(out.resolve())} if out else set())
-        pre = [exe or "apptainer", "exec", "--bind", ",".join(sorted(b)), *st.execution.apptainer["run_options"].split(),
+        pre = [exe or next(p for p in ("apptainer", "singularity") if p in st.execution.profile), "exec", "--bind", ",".join(sorted(b)), *st.execution.apptainer["run_options"].split(),
                st.execution.containers["r"], "Rscript"]
         if st.execution.apptainer["cache_dir"]:   # Apptainer reads its cache folder only from the environment
-            env["APPTAINER_CACHEDIR"] = str(st.execution.apptainer["cache_dir"])
+            env["APPTAINER_CACHEDIR"] = env["SINGULARITY_CACHEDIR"] = str(st.execution.apptainer["cache_dir"])
     else:
         pre = r["command"].split()
-    setup = list(r.get("setup") or []) if not use_ctr else []
+    setup = list(st.execution.apptainer["setup"] if use_ctr and not exe else [] if use_ctr else r.get("setup") or [])
     n_run = n_skip = 0
     for tid, figs in tasks.items():
         if only and tid not in only:
@@ -614,11 +620,12 @@ def study_preprocess(
                  *[f"#SBATCH {o}" for o in res["cluster_options"].split()],
                  *([f"#SBATCH --partition={res['queue']}"] if res["queue"] else []),
                  f"#SBATCH --cpus-per-task={res['cpus']}", f"#SBATCH --mem={_slurm_mem(res['memory'])}",
-                 f"#SBATCH --time={_slurm_time(res['time'])}", "set -euo pipefail", *(cfg.get("setup") or [])]
+                 f"#SBATCH --time={_slurm_time(res['time'])}", *(ex.apptainer["setup"] if use_ctr else r.get("setup") or []), *(cfg.get("setup") or []), "set -euo pipefail"]
         if use_ctr:
             if ex.apptainer["cache_dir"]:  # Apptainer takes its cache folder only from the environment
-                lines.append(f"export APPTAINER_CACHEDIR={shlex.quote(str(ex.apptainer['cache_dir']))}")
-            lines.append("CTR=$(command -v apptainer || command -v singularity)")
+                lines += [f"export {v}={shlex.quote(str(ex.apptainer['cache_dir']))}" for v in ("APPTAINER_CACHEDIR", "SINGULARITY_CACHEDIR")]
+            lines.append("CTR=$(command -v apptainer || command -v singularity) || "
+                         "{ echo 'error: apptainer/singularity not found: check apptainer.setup in execution.yml'; exit 1; }")
         lines.append(cmd)
         sb = jd / f"{name}.sbatch"
         sb.write_text("\n".join(lines) + "\n")

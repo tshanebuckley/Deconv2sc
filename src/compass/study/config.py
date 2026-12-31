@@ -139,6 +139,7 @@ def load_study_execution(path: Path) -> StudyExecution:
             "binds": [str(rel(path, b)) for b in (app.get("binds") or [])],
             "run_options": str(app.get("run_options") or ""),
             "gpu_options": str(app.get("gpu_options", "--nv")),
+            "setup": [str(x) for x in (app.get("setup") or [])],
         },
         host=host,
         caches=caches,
@@ -514,7 +515,10 @@ def task_values(study: Study) -> dict[str, Any]:
     ex = study.execution
 
     def runner(label: str) -> dict:
-        return {"container": ex.containers.get(label), **ex.host[label]}
+        r = {"container": ex.containers.get(label), **ex.host[label]}
+        if any(p in ("singularity", "apptainer") for p in ex.profile):
+            r["setup"] = ex.apptainer["setup"]  # run outside the container, before it starts
+        return r
 
     out_tests = []
     for tid, t in study.tests.items():

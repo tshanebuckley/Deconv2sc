@@ -16,7 +16,7 @@
 # ===========================================================================
 execution: "execution.yml"
 scripts_dir: "../../R/Deconv2sc/benchmark/compass/preprocess"
-setup: []            # shell lines run first in each job, e.g. ["module load apptainer"]
+setup: []            # extra shell lines for these jobs; the container module is loaded by execution.yml (apptainer.setup)
 
 datasets:
   imgl:

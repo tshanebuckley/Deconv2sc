@@ -8,9 +8,10 @@
 # ===========================================================================
 
 # Nextflow profiles, from src/compass/pipeline/nextflow.config:
-#   [slurm, singularity]  submit to Slurm, run inside the containers below (CRC)
+#   [slurm, apptainer]    submit to Slurm, run inside the containers below (CRC)
+#   [slurm, singularity]  the same with the `singularity` command, if that is the module you load
 #   [local, none]         run on this machine with host R / Python (testing)
-profile: [slurm, singularity]
+profile: [slurm, apptainer]
 
 # Container per task label. "r" runs every R step; "gen" runs scSemiProfiler
 # and Bulk2Space. Either a registry address (pulled and cached by Apptainer)
@@ -22,6 +23,11 @@ containers:
   gen: "docker://ghcr.io/tshanebuckley/compass-gen:0.2.0"
 
 apptainer:
+  # Shell lines run first in EVERY job that starts a container (preprocessing, the head job,
+  # each study task). See what CRC offers with `module spider apptainer`. If you load a
+  # singularity module instead, e.g. "module load singularity/3.9.6", also set
+  # profile to [slurm, singularity] above.
+  setup: ["module load apptainer"]
   cache_dir: "../cache/apptainer"     # where pulled images are kept
   binds: ["/ix/hpark/bulk2SC"]     # extra host folders the tasks must see (data, results)
   run_options: ""                  # anything else for `apptainer exec`
@@ -54,7 +60,7 @@ nextflow:
 #   extra       any other sbatch flags, written as on the command line
 slurm:
   defaults:
-    account: "hpark"
+    account: "hpark"        # the group allocation to charge, not your username
     clusters: "htc"
     partition: "htc"
     cpus: 2
