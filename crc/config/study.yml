@@ -17,6 +17,13 @@ execution: "execution.yml"
 # deconvolve() settings. Also says where the Deconv2sc R sources are.
 compass_method: "../../R/Deconv2sc/benchmark/compass/methods/compass.yml"
 
+# This study's own Slurm settings, over execution.yml's (same keys as its slurm: block).
+# The head job must end before CRC's maintenance on 2027-01-06 08:00, or Slurm will not start
+# it: "4d" fits if it starts by 2027-01-02 08:00 (then use "3d"). A run that is cut off
+# resumes with the same command. After the maintenance, delete this block (back to 6d).
+slurm:
+  head: {time: "4d"}
+
 datasets:
   imgl:   "datasets/imgl.yml"
   cortex: "datasets/cortex.yml"
