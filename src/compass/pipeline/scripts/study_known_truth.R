@@ -29,7 +29,7 @@ readr::write_csv(sc, file.path(out, "scores.csv"))
 readr::write_csv(sn_vs_ext, file.path(out, "single_cell_vs_external.csv"))
 med <- sc |> dplyr::group_by(truth, target, method) |> dplyr::summarise(dplyr::across(c(r2, rmse, r), stats::median), n_units = dplyr::n(), .groups = "drop")
 readr::write_csv(med, file.path(out, "medians.csv"))
-tests <- paired_tests(sc, "truth", "single_cell", c("target", "method"), c("r2", "rmse"), "rmse")
+tests <- paired_tests(sc, "truth", "single_cell", c("target", "method"), c("r2", "rmse"), "rmse", cluster = unit_groups(b$meta))
 readr::write_csv(tests, file.path(out, "tests.csv"))
 write_test_json(t, out, truth = tp$truth, level = tp$level)
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), "", "## Medians", "", md_table(med),

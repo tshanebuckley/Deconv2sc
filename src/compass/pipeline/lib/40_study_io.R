@@ -5,7 +5,8 @@
 #   counts.mtx.gz   genes x cells raw counts (MatrixMarket)
 #   genes.txt       gene names (rows)
 #   cells.txt       cell ids (columns)
-#   meta.tsv        cell, unit, one column per annotation level
+#   meta.tsv        cell, unit, holdout (units held out together, e.g. a donor's tissue blocks;
+#                   = unit unless the dataset sets holdout_group), one column per annotation level
 #   bulk/<kind>.tsv genes x samples (first column gene)
 #   bulk_samples.tsv  sample, unit, kind, scale
 #   truth/<name>.tsv  unit, state, prop (external truth tables, already mapped)
@@ -60,6 +61,26 @@ bundle_read <- function(dir, counts = TRUE) {
   list(X = X, meta = meta, bulk = bulk, bulk_samples = bs, truth = truth,
        truth_map = if (file.exists(tm)) jsonlite::fromJSON(tm, simplifyVector = FALSE) else list(),
        units = readLines(file.path(dir, "units.txt")))
+}
+
+#' Group that is held out together for each unit (named vector unit -> group), from the
+#' dataset's single_cell.holdout_group {regex, replace}; no setting = every unit on its own.
+holdout_groups <- function(units, spec = NULL) {
+  g <- if (is.null(spec) || is.null(spec$regex)) units else sub(spec$regex, spec$replace %||% "", units)
+  setNames(g, units)
+}
+#' The same mapping read back from a bundle's meta (bundles without the column: unit = group).
+unit_groups <- function(meta) {
+  if (!"holdout" %in% names(meta)) return(holdout_groups(unique(meta$unit)))
+  d <- dplyr::distinct(meta, unit, holdout); setNames(d$holdout, d$unit)
+}
+#' Rows of meta that may serve as reference for `unit`: every cell outside its holdout group.
+outside_group <- function(meta, unit) { ug <- unit_groups(meta); unname(ug[meta$unit] != ug[[unit]]) }
+
+#' Keep only the units of an external truth table that have every state.
+complete_truth <- function(d) {
+  n <- length(unique(d$state))
+  dplyr::filter(dplyr::group_by(d, unit), dplyr::n_distinct(state) == n) |> dplyr::ungroup()
 }
 
 #' Single-cell truth: proportions of each state per unit at one level.

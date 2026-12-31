@@ -192,6 +192,7 @@ def load_dataset(name: str, path: Path) -> tuple[dict, list[str]]:
         "assay": sc.get("assay", "RNA"),
         "counts": sc.get("counts", "counts"),
         "unit_column": need(sc, "unit_column", "single_cell."),
+        "holdout_group": sc.get("holdout_group"),  # {regex, replace}: units held out together
         "labels": labels,
         "gene_id_column": sc.get("gene_id_column"),
         "drop_units": [str(x) for x in (sc.get("drop_units") or [])],
@@ -200,6 +201,10 @@ def load_dataset(name: str, path: Path) -> tuple[dict, list[str]]:
         "label_map": sc.get("label_map") or {},
         "keep_cells_where": sc.get("keep_cells_where") or {},
     }
+
+    hg = sc_out["holdout_group"]
+    if hg is not None and (not isinstance(hg, dict) or not hg.get("regex")):
+        probs.append(f"{path}: single_cell.holdout_group must be {{regex: ..., replace: ...}}")
 
     bk = d.get("bulk") or {}
     kinds_out = {}
@@ -243,6 +248,7 @@ def load_dataset(name: str, path: Path) -> tuple[dict, list[str]]:
             "state_column": t.get("state_column", "state"),
             "prop_column": t.get("prop_column", "prop"),
             "group_column": t.get("group_column"),  # e.g. RNAScope probe combination
+            "complete_units_only": bool(t.get("complete_units_only", False)),  # drop units lacking any state
             "drop_states": t.get("drop_states") or [],
             "unit_map": t.get("unit_map") or {},
             "state_map": t.get("state_map") or {},  # single-cell label -> truth state, per level

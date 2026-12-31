@@ -25,7 +25,7 @@ ref_seed <- function(seed, ...) {
 #' the CIBERSORTx inputs and earlier runs.
 reference_cells <- function(meta, level, unit, reference, min_cells = 20, max_per_state = 1000, seed = 1, draw = 1) {
   pool <- switch(reference,
-    heldout = meta$unit != unit,
+    heldout = outside_group(meta, unit),   # also leaves out units of the same group (donor)
     full = rep(TRUE, nrow(meta)),
     own = meta$unit == unit,
     stop("unknown reference ", reference)

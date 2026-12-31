@@ -19,6 +19,10 @@ single_cell:
   format: hdf5_se
   counts: counts
   unit_column: Sample        # tissue block, e.g. Br2720_mid
+  # Units held out together: most donors gave two blocks. Holding out a block also leaves the
+  # donor's other block out of the reference, atlas, calibration factors and generative tools,
+  # and paired tests average a donor's blocks first. regex/replace turn a unit into its group.
+  holdout_group: {regex: "_.*$", replace: ""}     # Br2720_mid -> Br2720
   gene_id_column: gene_name  # rowData column with gene symbols (null = rownames)
   labels:
     depth1: cellType_broad_hc   # Astro, EndoMural, Micro, Oligo, OPC, Excit, Inhib
@@ -87,6 +91,7 @@ truth:
       prop_column: prop          # share of all nuclei in that section
       group_column: Combo        # probe combination (Circle / Star): 3 types each
       drop_states: [Other]       # marker-negative cells
+      complete_units_only: true  # some blocks have one probe combination only (3 of 6 types): left out
       renormalise: true          # rescale the six types to sum to 1 per block
       # single-cell label -> RNAScope type, per level (unmapped labels are dropped)
       state_map:

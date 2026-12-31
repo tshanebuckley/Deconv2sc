@@ -55,7 +55,7 @@ tests:
     type: known_truth
     dataset: cortex
     from: B1_deconv_cortex
-    section: "Benchmark 1: scoring against RNAScope (cortex)"
+    section: "Benchmark 1: descriptive check against RNAScope (cortex, 9 complete blocks)"
     params: {truth: rnascope, level: depth1}
 
   # ---- Benchmark 2: calibration --------------------------------------------
@@ -73,18 +73,11 @@ tests:
     section: "Benchmark 2: calibration (iMGL, depth 2)"
     params: {level: depth2, method: cellGeometry, target: bulk}
 
-  B2_calibration_cortex_rnascope:
-    type: calibration
-    dataset: cortex
-    from: B1_deconv_cortex
-    section: "Benchmark 2: calibration learned against RNAScope (cortex)"
-    params: {level: depth1, method: cellGeometry, target: polyA_bulk, truth: rnascope}
-
   B2_calibration_cortex_sn:
     type: calibration
     dataset: cortex
     from: B1_deconv_cortex
-    section: "Benchmark 2: calibration learned against snRNA-seq (cortex)"
+    section: "Benchmark 2: calibration (cortex)"
     params: {level: depth1, method: cellGeometry, target: polyA_bulk, truth: single_cell}
 
   # ---- Benchmark 3: single-cell sampling and generation ---------------------
@@ -137,7 +130,7 @@ tests:
   B3_sampling_cortex:
     type: sampling
     dataset: cortex
-    from: B2_calibration_cortex_rnascope
+    from: B2_calibration_cortex_sn    # sampling is scored against the block's real nuclei
     section: "Benchmark 3: atlas sampling (cortex)"
     params:
       level: depth1

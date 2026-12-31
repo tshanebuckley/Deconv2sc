@@ -60,8 +60,10 @@ for (lv in names(sc$labels)) {
 keep <- !is.na(md$unit) & !(md$unit %in% unlist(sc$drop_units))
 if (length(sc$keep_units)) keep <- keep & md$unit %in% unlist(sc$keep_units)
 md <- md[keep, , drop = FALSE]; X <- X[, md$cell, drop = FALSE]
-meta <- tibble::as_tibble(md[, c("cell", "unit", names(sc$labels))])
-say("prepare: ", ncol(X), " cells, ", nrow(X), " genes, ", length(unique(meta$unit)), " units")
+md$holdout <- unname(holdout_groups(unique(md$unit), sc$holdout_group)[md$unit])
+meta <- tibble::as_tibble(md[, c("cell", "unit", "holdout", names(sc$labels))])
+say("prepare: ", ncol(X), " cells, ", nrow(X), " genes, ", length(unique(meta$unit)), " units, ",
+    length(unique(meta$holdout)), " holdout groups")
 
 # ---- bulk ------------------------------------------------------------------
 sample_units <- function(samples, stu, coldata = NULL) {
@@ -142,6 +144,7 @@ for (tn in names(p$truth$external)) {
   if (length(t$unit_map)) { um <- unlist(t$unit_map)[d$unit]; d$unit <- ifelse(is.na(um), d$unit, um) }
   d <- d[!(d$state %in% unlist(t$drop_states)), ]
   d <- dplyr::summarise(dplyr::group_by(d, unit, state), prop = mean(prop), .groups = "drop")
+  if (isTRUE(t$complete_units_only)) d <- complete_truth(d)
   if (isTRUE(t$renormalise %||% TRUE)) d <- dplyr::mutate(dplyr::group_by(d, unit), prop = prop / sum(prop)) |> dplyr::ungroup()
   truth[[tn]] <- d
   tmap[[tn]] <- t$state_map

@@ -246,6 +246,10 @@ defaults overridden per label, test type and step). Paths are absolute or relati
 written in. Nothing is read from environment variables (`pixi run lint-env` checks): where a tool only
 reads one (an Apptainer or ExperimentHub cache), the task sets it for itself from the config.
 
+**Units that are not independent.** `single_cell.holdout_group: {regex, replace}` in a dataset file turns a unit into
+its group (cortex: tissue block to donor). Units of one group are held out together everywhere, and paired tests
+average them first. Without it every unit is its own group.
+
 **Container files.** `compass study containers <execution.yml>` downloads each `container_sources` address to
 the `.sif` file `containers` names, as one Slurm job, before anything else runs.
 

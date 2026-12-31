@@ -42,7 +42,8 @@ grid$est_insample <- apply_f(grid, f_all)
 set.seed(1)
 lo <- as.integer(tp$leave_out %||% 1)
 grid$est_rotated <- NA_real_
-folds <- split(units, ceiling(seq_along(units) / lo))
+ug <- unit_groups(b$meta)[units]                                  # units held out together
+grp <- unique(ug); folds <- split(units, ceiling(match(ug, grp) / lo))
 for (fd in folds) {
   i <- grid$unit %in% fd
   grid$est_rotated[i] <- apply_f(grid[i, ], factors(setdiff(units, fd)))
@@ -56,7 +57,7 @@ sc <- dplyr::bind_rows(lapply(c(uncorrected = "est", in_sample = "est_insample",
 readr::write_csv(sc, file.path(out, "scores.csv"))
 med <- sc |> dplyr::group_by(version) |> dplyr::summarise(dplyr::across(c(r2, rmse, r), stats::median), n_units = dplyr::n())
 readr::write_csv(med, file.path(out, "medians.csv"))
-tests <- paired_tests(sc, "version", "uncorrected", "level", c("r2", "rmse", "r"), "rmse")
+tests <- paired_tests(sc, "version", "uncorrected", "level", c("r2", "rmse", "r"), "rmse", cluster = ug)
 readr::write_csv(tests, file.path(out, "tests.csv"))
 write_test_json(t, out, truth = truth_name, level = tp$level, method = tp$method)
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Truth: ", truth_name, "; level ", tp$level,

@@ -57,7 +57,7 @@ if (t$type == "heldout_deconv") {
   rz <- t$params$realism; gsets <- read_gene_sets(rz$gene_sets)
   for (d in ud) {
     u <- basename(d)
-    atl <- meta$cell[meta$unit != u & !is.na(meta[[lv]])]
+    atl <- meta$cell[outside_group(meta, u) & !is.na(meta[[lv]])]
     set.seed(1); sub <- if (length(atl) > 20000) sample(atl, 20000) else atl
     real <- meta$cell[meta$unit == u & !is.na(meta[[lv]])]
     if (length(real) > 3000) real <- sample(real, 3000)
@@ -125,9 +125,10 @@ readr::write_csv(sc, file.path(out, "scores.csv"))
 med <- sc |> dplyr::group_by(dplyr::across(dplyr::all_of(c(groups, by)))) |>
   dplyr::summarise(dplyr::across(dplyr::any_of(metrics), ~ stats::median(.x, na.rm = TRUE)), n_units = dplyr::n(), .groups = "drop")
 readr::write_csv(med, file.path(out, "medians.csv"))
-tests <- paired_tests(sc, by, base, groups, intersect(metrics, names(sc)), lower)
+ug <- unit_groups(readr::read_tsv(file.path(getarg("--bundle"), "meta.tsv"), show_col_types = FALSE, col_types = readr::cols(.default = "c")))
+tests <- paired_tests(sc, by, base, groups, intersect(metrics, names(sc)), lower, cluster = ug)
 if (t$type == "sampling" && "naive" %in% sc$arm) {   # also deconv vs naive
-  tests <- dplyr::bind_rows(tests, paired_tests(dplyr::filter(sc, arm %in% c("naive", "deconv")), by, "naive", groups, intersect(metrics, names(sc)), lower))
+  tests <- dplyr::bind_rows(tests, paired_tests(dplyr::filter(sc, arm %in% c("naive", "deconv")), by, "naive", groups, intersect(metrics, names(sc)), lower, cluster = ug))
 }
 readr::write_csv(tests, file.path(out, "tests.csv"))
 
@@ -148,7 +149,7 @@ write_test_json(t, out, facet = if (exists("fcol")) fcol else NULL, base = base,
 
 if (!exists("notes")) notes <- character()
 writeLines(c(paste0("# ", t$id), "", paste0("Section: ", t$section %||% ""), paste0("Type: ", t$type, "; dataset: ", t$dataset),
-             paste0("Units: ", length(unique(sc$unit))), "", notes, "## Medians across units", "", md_table(med),
+             paste0("Units: ", length(unique(sc$unit)), "; independent groups in the paired tests: ", length(unique(ug[unique(sc$unit)]))), "", notes, "## Medians across units", "", md_table(med),
              "", paste0("## Paired tests against ", base, " (Wilcoxon, BH within this table)"), "", md_table(tests),
              if (!is.null(pw_med)) {
                hl <- unlist(t$params$realism$highlight)

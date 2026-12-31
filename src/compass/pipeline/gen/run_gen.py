@@ -58,6 +58,15 @@ def bulk_means(d: Path, bs: pd.DataFrame, kind: str) -> pd.DataFrame:
     return pd.DataFrame({u: b[k["sample"][k["unit"] == u].tolist()].mean(axis=1) for u in sorted(k["unit"].unique())})
 
 
+def outside_group(meta: pd.DataFrame, bs: pd.DataFrame, unit: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The held-out unit plus every unit outside its holdout group (cells, bulk samples)."""
+    if "holdout" not in meta:
+        return meta, bs
+    g = meta.drop_duplicates("unit").set_index("unit")["holdout"]
+    ok = [u for u in g.index if u == unit or g[u] != g[unit]]
+    return meta[meta.unit.isin(ok)], bs[bs.unit.isin(ok)]
+
+
 def bulk_samples(d: Path, bs: pd.DataFrame, kind: str, unit: str) -> tuple[pd.DataFrame, list[str]]:
     """Every bulk sample of one kind (genes x samples), and the names of the unit's own samples."""
     b = pd.read_csv(d / "bulk" / f"{kind}.tsv", sep="\t", index_col=0)
@@ -249,6 +258,9 @@ def main():
     out = Path(a.out).resolve()  # scSemiProfiler's preprocessing runs from another folder
     bundle = Path(a.bundle)
     X, genes, cells, meta, bs = read_bundle(bundle)
+    keep, bs = outside_group(meta, bs, a.unit)   # drop the donor's other units everywhere
+    ix = meta.index.isin(keep.index)
+    X, cells, meta = X[ix], cells[ix], keep
     kind = tp.get("bulk_kind") or sorted(bs["kind"].unique())[0]
     bm = bulk_means(bundle, bs, kind)
     sys.path.insert(0, str(Path(__file__).resolve().parent))

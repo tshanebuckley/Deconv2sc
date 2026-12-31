@@ -62,7 +62,14 @@ collapse_draws <- function(est) {
 
 #' Paired Wilcoxon of `arm` against `base` in column `by`, per group; for each
 #' metric, `better` = units where arm beats base (lower is better for `lower`).
-paired_tests <- function(scores, by, base, groups, metrics, lower = character()) {
+#' `cluster` (unit -> holdout group): units of one group (a donor's tissue blocks) are not
+#' independent, so their scores are averaged first and n counts groups.
+paired_tests <- function(scores, by, base, groups, metrics, lower = character(), cluster = NULL) {
+  if (!is.null(cluster) && anyDuplicated(cluster[unique(scores$unit)])) {
+    scores <- scores |> dplyr::mutate(unit = unname(cluster[unit])) |>
+      dplyr::group_by(dplyr::across(dplyr::all_of(c(groups, "unit", by)))) |>
+      dplyr::summarise(dplyr::across(dplyr::all_of(metrics), ~ mean(.x, na.rm = TRUE)), .groups = "drop")
+  }
   arms <- setdiff(unique(scores[[by]]), base)
   out <- list()
   for (a in arms) for (m in metrics) {

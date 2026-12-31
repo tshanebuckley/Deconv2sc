@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # study_sampling.R -- sampling arms for one held-out unit
 #   Rscript study_sampling.R --params params.json --bundle bundle --unit U --upstream dir --out dir
-# Atlas = real cells of every other unit (states at params.level). Arms, each
+# Atlas = real cells of every unit outside this one's holdout group (states at params.level). Arms, each
 # N cells x seeds:
 #   naive            atlas state proportions, uniform within state
 #   deconv           the calibration test's rotated proportions for this unit
@@ -31,7 +31,7 @@ bk <- b$bulk[[kind]]; bsamp <- b$bulk_samples[b$bulk_samples$kind == kind, ]
 bmean <- sapply(b$units, function(x) rowMeans(bk[, bsamp$sample[bsamp$unit == x], drop = FALSE]))
 
 set.seed(ref_seed_sampling <- sum(utf8ToInt(u)))
-atl <- meta[meta$unit != u & !is.na(meta[[lv]]), ]; atlas <- tibble::tibble(cell = atl$cell, state = atl[[lv]])
+atl <- meta[outside_group(meta, u) & !is.na(meta[[lv]]), ]; atlas <- tibble::tibble(cell = atl$cell, state = atl[[lv]])
 real_all <- meta$cell[meta$unit == u & !is.na(meta[[lv]])]
 real <- if (length(real_all) > tp$max_real_cells) sample(real_all, tp$max_real_cells) else real_all
 sub <- if (nrow(atlas) > 20000) sample(atlas$cell, 20000) else atlas$cell
@@ -43,7 +43,8 @@ cu <- cal[cal$unit == u, ]
 p_dec <- setNames(cu$est_rotated, cu$state); p_dec <- p_dec[names(p_dec) %in% atlas$state & p_dec > 0]; p_dec <- p_dec / sum(p_dec)
 
 # bulk contrast and entropy-balancing weights
-others <- setdiff(colnames(bmean), u); bm_o <- rowMeans(bmean[, others, drop = FALSE])
+ug <- unit_groups(meta); others <- colnames(bmean)[ug[colnames(bmean)] != ug[[u]]]
+bmean <- bmean[, colnames(bmean) %in% c(u, others), drop = FALSE]; bm_o <- rowMeans(bmean[, others, drop = FALSE])
 g0 <- intersect(rownames(bmean), rownames(X)); am <- Matrix::rowMeans(cp10k(g0, sub))
 g0 <- g0[am > 0.1 & (bmean[g0, u] + bm_o[g0]) > 1]
 gc_ <- names(sort(apply(log1p(bmean[g0, , drop = FALSE]), 1, stats::var), decreasing = TRUE))[seq_len(min(tp$contrast_genes, length(g0)))]
