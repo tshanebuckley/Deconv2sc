@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import shutil
 import sys
 import time
@@ -31,6 +32,15 @@ import numpy as np
 import pandas as pd
 import scipy.io
 import scipy.sparse as sp
+
+
+def use_task_caches():
+    """Point the tools' caches at the task folder. The image is read-only and the home folder may
+    not be writable in it: numba (scanpy) then stops with "no locator available"."""
+    d = Path.cwd() / ".tool_cache"
+    for var, sub in (("HOME", "home"), ("XDG_CACHE_HOME", "xdg"), ("NUMBA_CACHE_DIR", "numba"), ("MPLCONFIGDIR", "matplotlib")):
+        (d / sub).mkdir(parents=True, exist_ok=True)
+        os.environ[var] = str(d / sub)  # env-ok: sets, for this process only
 
 
 def read_bundle(d: Path):
@@ -48,6 +58,13 @@ def bulk_means(d: Path, bs: pd.DataFrame, kind: str) -> pd.DataFrame:
     return pd.DataFrame({u: b[k["sample"][k["unit"] == u].tolist()].mean(axis=1) for u in sorted(k["unit"].unique())})
 
 
+def bulk_samples(d: Path, bs: pd.DataFrame, kind: str, unit: str) -> tuple[pd.DataFrame, list[str]]:
+    """Every bulk sample of one kind (genes x samples), and the names of the unit's own samples."""
+    b = pd.read_csv(d / "bulk" / f"{kind}.tsv", sep="\t", index_col=0)
+    k = bs[bs["kind"] == kind]
+    return b[k["sample"].tolist()], k["sample"][k["unit"] == unit].tolist()
+
+
 def write_out(dirp: Path, M, genes, states, log: dict):
     dirp.mkdir(parents=True, exist_ok=True)
     with gzip.open(dirp / "matrix.mtx.gz", "wb") as fh:
@@ -63,17 +80,57 @@ def device() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
-def run_bulk2space(X, genes, cells, meta, unit, level, bm, tp, out: Path):
+def stub_torch_geometric():
+    """`import omicverse` loads its spatial tools, which need torch_geometric; Bulk2Single does not
+    use it and the gen image lacks it. Stand in empty modules when the package is absent."""
+    import importlib.machinery
+    import importlib.util
+    import types
+
+    if importlib.util.find_spec("torch_geometric"):
+        return
+
+    class Stub(types.ModuleType):
+        __path__: list = []
+
+        def __getattr__(self, name):
+            if name.startswith("__"):
+                raise AttributeError(name)
+            return type(name, (), {})
+
+    class Finder:
+        def find_spec(self, name, path=None, target=None):
+            if name.split(".")[0] == "torch_geometric":
+                return importlib.machinery.ModuleSpec(name, self, is_package=True)
+
+        def create_module(self, spec):
+            return Stub(spec.name)
+
+        def exec_module(self, module):
+            pass
+
+    sys.meta_path.append(Finder())
+
+
+def run_bulk2space(X, genes, cells, meta, unit, level, bulk_all, group, tp, out: Path):
+    stub_torch_geometric()
+    import random
+
     import anndata
+    import torch
     import omicverse as ov
     import scanpy as sc
 
     s = tp["tool_settings"]["bulk2space"]
+    # OmicVerse draws its training mixtures and cells from the global generators
+    random.seed(tp["seed"])
+    np.random.seed(tp["seed"])
+    torch.manual_seed(tp["seed"])
     rng = np.random.default_rng(tp["seed"])
     atl = np.where((meta.unit.values != unit) & meta[level].notna().values)[0]
     keep = np.concatenate([rng.choice(ix, min(tp["reference_max_per_state"], len(ix)), replace=False)
                            for _, ix in pd.Series(atl).groupby(meta[level].values[atl])])
-    gb = np.intersect1d(genes, bm.index)
+    gb = np.intersect1d(genes, bulk_all.index)
     gi = pd.Index(genes).get_indexer(gb)
     ad = anndata.AnnData(X[keep][:, gi].astype(np.float32))
     ad.var_names = gb
@@ -84,7 +141,9 @@ def run_bulk2space(X, genes, cells, meta, unit, level, bm, tp, out: Path):
     sc.pp.log1p(hv)
     sc.pp.highly_variable_genes(hv, n_top_genes=tp["hvgs"])
     ad = ad[:, hv.var.highly_variable].copy()
-    bulk = bm.loc[ad.var_names, [unit]]
+    # all samples, with the unit's own replicates named as the group (the tool's documented use):
+    # its fraction step keeps genes by their variance across samples, so one sample leaves none
+    bulk = bulk_all.loc[ad.var_names]
     gpu = 0 if device() == "cuda" else -1
     # OmicVerse 1.6.x (checked against the v1.6.9 source):
     #   max_single_cells subsamples the reference (default 5000): set to its size, so
@@ -92,12 +151,12 @@ def run_bulk2space(X, genes, cells, meta, unit, level, bm, tp, out: Path):
     #   predicted_fraction() estimates the target's fractions with Scaden (or "tape"), and
     #     generates fraction x total x scale_size cells, where total = reference cells x
     #     (bulk total / reference total): scale_size below makes that n_cells
-    m = ov.bulk2single.Bulk2Single(bulk_data=bulk, single_data=ad, celltype_key="state",
+    m = ov.bulk2single.Bulk2Single(bulk_data=bulk, single_data=ad, celltype_key="state", bulk_group=group,
                                    max_single_cells=ad.n_obs,
                                    top_marker_num=s.get("top_marker_num", 500), gpu=gpu)
     # OmicVerse's own total: reference cells x (bulk total / reference total) -> scale to n_cells
     sc_total = float(ad.X.sum())
-    cell_total = ad.n_obs * float(bulk.mean(axis=1).sum()) / sc_total if sc_total > 0 else ad.n_obs
+    cell_total = ad.n_obs * float(bulk[group].mean(axis=1).sum()) / sc_total if sc_total > 0 else ad.n_obs
     m.predicted_fraction(method=s.get("fraction_method", "scaden"), scale_size=tp["n_cells"] / max(cell_total, 1e-9),
                          epochs=s.get("fraction_epochs", 128), seed=tp["seed"])
     m.bulk_preprocess_lazy()
@@ -148,8 +207,6 @@ def run_scsemiprofiler(X, genes, cells, meta, unit, level, bm, tp, out: Path):
     rs.write(work / "representative_sc.h5ad")
     # scprocess reads its gene sets from "genesets/" under the working folder:
     # run it from the scSemiProfiler source folder (tool_settings.source_dir)
-    import os
-
     here = os.getcwd()
     os.chdir(s["source_dir"])
     try:
@@ -165,7 +222,8 @@ def run_scsemiprofiler(X, genes, cells, meta, unit, level, bm, tp, out: Path):
     semi.tgtinfer(name=str(work), representative=rep, target=unit, bulktype="real",
                   pretrain1vae=s["pretrain1vae"], pretrain1gan=s["pretrain1gan"],
                   pretrain2vae=s["pretrain2vae"], pretrain2gan=s["pretrain2gan"],
-                  inferepochs=s["inferepochs"], device=device())
+                  inferepochs=s["inferepochs"],
+                  device="cuda:0" if device() == "cuda" else "cpu")  # scvi-tools 1.0.4 needs the GPU's number
     xs = np.load(work / "inferreddata" / f"{rep}_to_{unit}.npy")
     hvmask = np.load(work / "hvmask.npy")
     gk = np.array(gb)[hvmask][: xs.shape[1]]
@@ -185,9 +243,10 @@ def main():
     ap.add_argument("--upstream")
     ap.add_argument("--out")
     a = ap.parse_args()
+    use_task_caches()  # before anything imports numba or matplotlib
     p = json.loads(Path(a.params).read_text())
     tp = p["test"]["params"]
-    out = Path(a.out)
+    out = Path(a.out).resolve()  # scSemiProfiler's preprocessing runs from another folder
     bundle = Path(a.bundle)
     X, genes, cells, meta, bs = read_bundle(bundle)
     kind = tp.get("bulk_kind") or sorted(bs["kind"].unique())[0]
@@ -197,7 +256,7 @@ def main():
         t0 = time.time()
         extra = {}
         if tool == "bulk2space":
-            M, g, st = run_bulk2space(X, genes, cells, meta, a.unit, tp["level"], bm, tp, out)
+            M, g, st = run_bulk2space(X, genes, cells, meta, a.unit, tp["level"], *bulk_samples(bundle, bs, kind, a.unit), tp, out)
         elif tool == "scsemiprofiler":
             M, g, st, extra = run_scsemiprofiler(X, genes, cells, meta, a.unit, tp["level"], bm, tp, out)
         else:
