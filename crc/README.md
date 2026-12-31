@@ -11,8 +11,7 @@ cloned repo on CRC:
   `../../data/` from `datasets/`) and into this repo's code, so the bundle works wherever the
   repo is cloned.
 
-Outputs go to `results/`, Nextflow's task folders to `work/` and images and caches to `cache/`,
-all inside `crc/` and all ignored by git.
+Outputs go to `results/`, Nextflow's task folders to `work/` and caches to `cache/`, all in `/ix/hpark/bulk2SC/thesis/` on CRC (paths in the configs).
 
 Make the zips (on the desktop):
 

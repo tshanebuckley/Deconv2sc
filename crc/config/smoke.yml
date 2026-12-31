@@ -15,7 +15,8 @@
 #  PATHS: absolute as written, or relative to THIS file.
 # ===========================================================================
 name: smoke
-out_dir: "../results"
+# Results go to the group storage, not the clone: /ihome allows 75 GB and a full disk stops jobs without an error.
+out_dir: "/ix/hpark/bulk2SC/thesis/results"
 execution: "execution.yml"
 compass_method: "../../R/Deconv2sc/benchmark/compass/methods/compass.yml"
 

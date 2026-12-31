@@ -11,7 +11,8 @@
 #  PATHS: absolute as written, or relative to THIS file.
 # ===========================================================================
 name: thesis
-out_dir: "../results"
+# Results go to the group storage, not the clone: /ihome allows 75 GB and a full disk stops jobs without an error.
+out_dir: "/ix/hpark/bulk2SC/thesis/results"
 execution: "execution.yml"
 # cellGeometry (COMPASS) settings: signature options and the bulk / pseudo-bulk
 # deconvolve() settings. Also says where the Deconv2sc R sources are.

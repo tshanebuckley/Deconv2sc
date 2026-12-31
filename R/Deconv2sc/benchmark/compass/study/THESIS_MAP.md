@@ -3,7 +3,7 @@
 Every command runs from `crc/config/` (the config folder, unzipped from config.zip on CRC) after
 `compass study validate study.yml` reports `config OK`. A test also runs what it is built
 on (its `from:`), and cached tasks are reused, so the commands can be run in any order.
-Outputs land in `crc/results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
+Outputs land in `/ix/hpark/bulk2SC/thesis/results/thesis/tests/<test id>/` (`out_dir` and `name` in study.yml).
 
 Each command submits Nextflow itself as a small Slurm job (`slurm.head` in execution.yml) and
 returns at once with its job id, log file and `squeue`/`scancel` commands; nothing has to stay
