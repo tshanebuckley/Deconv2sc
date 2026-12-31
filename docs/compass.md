@@ -246,6 +246,9 @@ defaults overridden per label, test type and step). Paths are absolute or relati
 written in. Nothing is read from environment variables (`pixi run lint-env` checks): where a tool only
 reads one (an Apptainer or ExperimentHub cache), the task sets it for itself from the config.
 
+**Container files.** `compass study containers <execution.yml>` downloads each `container_sources` address to
+the `.sif` file `containers` names, as one Slurm job, before anything else runs.
+
 **Test types.** `heldout_deconv` (each unit's bulk deconvolved with a reference built without it;
 cellGeometry over `reference_draws` independent reference draws, other methods on draw 1),
 `calibration` (per-cell-type factors, in-sample and rotated), `known_truth` (scores against an

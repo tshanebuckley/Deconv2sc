@@ -29,6 +29,7 @@ BULK_FORMATS = {"tsv", "csv", "rds_matrix", "rse", "star_dir"}
 class StudyExecution:
     path: Path
     profile: list[str]
+    container_sources: dict[str, str]  # label -> registry address `study containers` downloads from
     containers: dict[str, str | None]  # label -> image (docker://..., oras://..., or a .sif path)
     apptainer: dict
     host: dict  # label -> {"command": ..., "setup": [...], "lib": ...} when no container
@@ -133,6 +134,7 @@ def load_study_execution(path: Path) -> StudyExecution:
     return StudyExecution(
         path=path,
         profile=prof,
+        container_sources={k: str(v) for k, v in (e.get("container_sources") or {}).items() if v},
         containers=cont,
         apptainer={
             "cache_dir": str(rel(path, app["cache_dir"])) if app.get("cache_dir") else None,

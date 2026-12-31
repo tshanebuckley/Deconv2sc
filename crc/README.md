@@ -25,6 +25,7 @@ Unpack (on CRC, inside the cloned repo):
 Then, from `crc/config/` (see R/Deconv2sc/benchmark/compass/study/THESIS_MAP.md):
 
     cd crc/config
+    pixi run compass study containers execution.yml    # once: one Slurm job downloads the container files; wait for it
     pixi run compass study preprocess preprocess.yml   # once: one Slurm job per dataset builds the processed files
     pixi run compass study validate study.yml          # after those jobs finish: every path should resolve
     pixi run compass study run smoke.yml               # small test run, then study.yml

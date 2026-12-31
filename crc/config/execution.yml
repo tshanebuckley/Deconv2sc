@@ -14,15 +14,19 @@
 profile: [slurm, apptainer]
 
 # Container per task label. "r" runs every R step; "gen" runs scSemiProfiler
-# and Bulk2Space. Use .sif files downloaded ONCE, before any job starts: with a
-# registry address (docker://...) each preprocessing job builds its own copy into the
-# shared cache, and one job can replace the image another is running from (R then dies
-# with "bus error"). In the folder below, with the container module loaded:
-#   apptainer pull --disable-cache compass-r_0.2.0.sif   docker://ghcr.io/tshanebuckley/compass-r:0.2.0
-#   apptainer pull --disable-cache compass-gen_0.2.0.sif docker://ghcr.io/tshanebuckley/compass-gen:0.2.0
+# and Bulk2Space. These are .sif files, downloaded ONCE before any other job by
+#   pixi run compass study containers execution.yml
+# (a registry address, docker://..., works too, but then jobs started together each build
+# the image into the shared cache and can replace it under one another: "bus error").
 containers:
   r:   "/ix/hpark/bulk2SC/thesis/containers/compass-r_0.2.0.sif"
   gen: "/ix/hpark/bulk2SC/thesis/containers/compass-gen_0.2.0.sif"
+
+# Where `compass study containers` downloads each file above from. For a new version,
+# change the number here and in the file name above.
+container_sources:
+  r:   "docker://ghcr.io/tshanebuckley/compass-r:0.2.0"
+  gen: "docker://ghcr.io/tshanebuckley/compass-gen:0.2.0"
 
 apptainer:
   # Shell lines run first in EVERY job that starts a container (preprocessing, the head job,
@@ -93,4 +97,5 @@ slurm:
     score:   {cpus: 1, memory: "32 GB", time: "2h"}
     derive:  {cpus: 1, memory: "16 GB", time: "1h"}
     figures: {cpus: 1, memory: "4 GB",  time: "20m"}   # one figure script over a test's published tables
+    containers: {cpus: 4, memory: "16 GB", time: "2h"}   # `compass study containers`: one job downloads the images
     preprocess: {cpus: 2, memory: "64 GB", time: "3h"}   # `compass study preprocess`: one job per dataset
