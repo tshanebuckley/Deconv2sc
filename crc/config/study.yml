@@ -106,7 +106,7 @@ tests:
           # MSigDB Hallmark GMT, human gene symbols. Download it (free login) from
           # https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp#H and put
           # it here; path absolute or relative to this file. null skips pathways.
-          file: ../data/gene_sets/h.all.symbols.gmt
+          file: /ix/hpark/bulk2SC/thesis/data/gene_sets/h.all.symbols.gmt
           # iMGL "Hallmark core": the axes the LXR agonists and iMGL states move
           # (lipid metabolism up; cell cycle, inflammation down: Ramaswami 2024)
           sets:
@@ -146,8 +146,8 @@ tests:
       realism:
         gene_sets:
           file:
-            - ../data/gene_sets/h.all.symbols.gmt          # all 50 Hallmark sets (sets: [] below)
-            - ../data/gene_sets/green2024_dlpfc_states.gmt # 90 DLPFC cell-state marker sets (tools/green2024_gmt.R)
+            - /ix/hpark/bulk2SC/thesis/data/gene_sets/h.all.symbols.gmt          # all 50 Hallmark sets (sets: [] below)
+            - /ix/hpark/bulk2SC/thesis/data/gene_sets/green2024_dlpfc_states.gmt # 90 DLPFC cell-state marker sets (tools/green2024_gmt.R)
           sets: []              # empty = every set in the files above
         pathway_within: true    # covariance within each cell type at `level`, not across them
         ks: [10, 15, 30]
@@ -164,8 +164,8 @@ tests:
       realism:
         gene_sets:
           file:
-            - ../data/gene_sets/h.all.symbols.gmt
-            - ../data/gene_sets/green2024_dlpfc_states.gmt
+            - /ix/hpark/bulk2SC/thesis/data/gene_sets/h.all.symbols.gmt
+            - /ix/hpark/bulk2SC/thesis/data/gene_sets/green2024_dlpfc_states.gmt
           sets: []
         pathway_within: true
         ks: [10, 15, 30]

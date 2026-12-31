@@ -28,3 +28,10 @@ Then, from `crc/config/` (see R/Deconv2sc/benchmark/compass/study/THESIS_MAP.md)
     pixi run compass study preprocess preprocess.yml   # once: one Slurm job per dataset builds the processed files
     pixi run compass study validate study.yml          # after those jobs finish: every path should resolve
     pixi run compass study run smoke.yml               # small test run, then study.yml
+
+## Where the data live on CRC
+
+The configs name the data by absolute path, `/ix/hpark/bulk2SC/thesis/data/`. Put `data.zip` in
+`/ix/hpark/bulk2SC/thesis/` and unzip it there (it makes the `data/` folder); the repo can be
+cloned anywhere. If the data move, replace that path in `config/study.yml`,
+`config/preprocess.yml` and `config/datasets/*.yml`.

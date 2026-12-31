@@ -15,7 +15,7 @@ name: cortex
 description: "DLPFC: bulk (6 library/extraction types), snRNA-seq reference, RNAScope truth"
 
 single_cell:
-  file: "../../data/cortex/sce_DLPFC_annotated"   # unzipped HDF5 folder
+  file: "/ix/hpark/bulk2SC/thesis/data/cortex/sce_DLPFC_annotated"   # unzipped HDF5 folder
   format: hdf5_se
   counts: counts
   unit_column: Sample        # tissue block, e.g. Br2720_mid
@@ -30,7 +30,7 @@ bulk:
   # selected by the colData column `library_combo`
   kinds:
     polyA_bulk:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse            # a (Ranged)SummarizedExperiment .rds
       assay: counts
       scale: counts
@@ -38,7 +38,7 @@ bulk:
       sample_to_unit: {column: Sample}            # colData column naming the block
       gene_map: {rowdata_column: Symbol}          # rownames are Ensembl ids
     polyA_cyto:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse
       assay: counts
       scale: counts
@@ -46,7 +46,7 @@ bulk:
       sample_to_unit: {column: Sample}
       gene_map: {rowdata_column: Symbol}
     polyA_nuc:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse
       assay: counts
       scale: counts
@@ -54,7 +54,7 @@ bulk:
       sample_to_unit: {column: Sample}
       gene_map: {rowdata_column: Symbol}
     ribo_bulk:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse
       assay: counts
       scale: counts
@@ -62,7 +62,7 @@ bulk:
       sample_to_unit: {column: Sample}
       gene_map: {rowdata_column: Symbol}
     ribo_cyto:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse
       assay: counts
       scale: counts
@@ -70,7 +70,7 @@ bulk:
       sample_to_unit: {column: Sample}
       gene_map: {rowdata_column: Symbol}
     ribo_nuc:
-      file: "../../data/cortex/rse_gene.rds"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/rse_gene.rds"
       format: rse
       assay: counts
       scale: counts
@@ -81,7 +81,7 @@ bulk:
 truth:
   external:
     rnascope:
-      file: "../../data/cortex/RNAScope_prop.csv"
+      file: "/ix/hpark/bulk2SC/thesis/data/cortex/RNAScope_prop.csv"
       unit_column: Sample        # same block names as the bulk and snRNA-seq
       state_column: cell_type
       prop_column: prop          # share of all nuclei in that section

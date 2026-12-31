@@ -21,7 +21,7 @@ setup: []            # shell lines run first in each job, e.g. ["module load app
 datasets:
   imgl:
     script: imgl.R
-    data_dir: "../data/imgl"          # holds GSE226077_RAW.tar (single cell), GSE226076_RAW.tar (bulk)
+    data_dir: "/ix/hpark/bulk2SC/thesis/data/imgl"          # holds GSE226077_RAW.tar (single cell), GSE226076_RAW.tar (bulk)
     # writes imgl_seurat.rds, imgl_bulk_tpm.tsv (and unpacks sc-raw/, bulk-raw/)
     params:
       min_features: 500               # keep cells with at least this many genes
@@ -32,12 +32,12 @@ datasets:
       seed: 42
   brca14:
     script: brca14.R
-    data_dir: "../data/brca14"        # holds GSE176078_Wu_etal_2021_BRCA_scRNASeq.tar.gz and ..._bulkRNAseq_raw_counts.txt.gz
+    data_dir: "/ix/hpark/bulk2SC/thesis/data/brca14"        # holds GSE176078_Wu_etal_2021_BRCA_scRNASeq.tar.gz and ..._bulkRNAseq_raw_counts.txt.gz
     # writes brca_seurat.rds, brca_bulk_counts.tsv (the authors' counts and labels, unfiltered)
     params: {}
   hgsoc:
     script: hgsoc.R
-    data_dir: "../data/hgsoc"         # holds GSE217517_RAW.tar
+    data_dir: "/ix/hpark/bulk2SC/thesis/data/hgsoc"         # holds GSE217517_RAW.tar
     # writes raw/ (unpacked; the bulk STAR files are read from it) and hgsoc_sc_clustered.rds
     params:
       min_cells: 3                    # per tumour, keep genes seen in at least this many cells
