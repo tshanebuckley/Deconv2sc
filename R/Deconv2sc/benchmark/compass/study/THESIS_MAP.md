@@ -31,8 +31,9 @@ per-unit outputs are under `units/<unit>/`.
 | Benchmark 5: biological realizability (cortex) | `B3_sampling_cortex`, `B3_generative_cortex` | same runs as Benchmark 3 (cortex) | as for iMGL |
 | Supporting: breast real-bulk deconvolution | `S_deconv_brca14` | `compass study run study.yml --only S_deconv_brca14` | as Benchmark 1 |
 | Supporting: breast calibration | `S_calibration_brca14` | `compass study run study.yml --only S_calibration_brca14` | as Benchmark 2 |
-| Supporting: ovarian bulk types | `S_deconv_hgsoc` | `compass study run study.yml --only S_deconv_hgsoc` | as Benchmark 1, per bulk type |
-| Supporting: ovarian calibration | `S_calibration_hgsoc` | `compass study run study.yml --only S_calibration_hgsoc` | as Benchmark 2 |
+
+The ovarian tests (`S_deconv_hgsoc`, `S_calibration_hgsoc`) are switched off in study.yml (`enabled: false`):
+the thesis cites Hippen 2023 (doi:10.1186/s13059-023-03077-7) for that result instead.
 
 ## Figures
 

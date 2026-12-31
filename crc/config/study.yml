@@ -189,7 +189,11 @@ tests:
     section: "Supporting: breast calibration"
     params: {level: depth1, method: cellGeometry, target: bulk}
 
+  # Off: the ovarian data's own paper (Hippen 2023, doi:10.1186/s13059-023-03077-7) already shows
+  # T cells undercounted in bulk against matched single cells; the thesis cites it. To run these
+  # two, set both to true and first check the clusters match the cell types in datasets/hgsoc.yml.
   S_deconv_hgsoc:
+    enabled: false
     type: heldout_deconv
     dataset: hgsoc
     section: "Supporting: ovarian bulk types (measurement vs dissociation)"
@@ -200,6 +204,7 @@ tests:
       methods: [cellGeometry, music_weighted, music_unweighted]
 
   S_calibration_hgsoc:
+    enabled: false
     type: calibration
     dataset: hgsoc
     from: S_deconv_hgsoc
