@@ -12,6 +12,18 @@
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "_bootstrap.R"))
 lib_source(c("40_study_io.R", "42_study_score.R", "44_realism.R"))
 
+# A gene with one value in every cell of both samples (e.g. 0 throughout) carries no
+# information about which sample a cell is from, but its zero spread stops prcomp() in
+# cv_auc(). Leave such genes out; with none, the AUC is unchanged. Done here and not in
+# lib/42_study_score.R because a change in lib/4*.R reruns every finished task, GPU steps included.
+cv_auc <- local({
+  auc <- cv_auc
+  function(A, B, ...) {
+    varies <- apply(rbind(A, B), 2, function(x) any(x != x[1]))
+    auc(A[, varies, drop = FALSE], B[, varies, drop = FALSE], ...)
+  }
+})
+
 p <- PARAMS; t <- p$test; out <- getarg("--out")
 ud <- list.dirs(getarg("--units"), recursive = FALSE)
 rd <- function(f) dplyr::bind_rows(lapply(file.path(ud, f), function(x) if (file.exists(x)) readr::read_csv(x, show_col_types = FALSE, col_types = readr::cols(unit = "c"))))
