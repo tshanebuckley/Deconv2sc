@@ -21,10 +21,8 @@ nu <- length(unique(sc$unit))
 cap <- fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). Each unit's value is the median over its reference draws. ",
                        "n.d. = method not run for that target. RMSE in percentage points of cell-type proportion."))
 
-fig_save(list(fig_bars(sc, "r2", "R\u00b2 against single-cell proportions (higher = better)", x = "method", facet = facet),
-              fig_bars(sc, "rmse_pp", "RMSE, percentage points (lower = better)", x = "method", facet = facet)),
-         file.path(OUT_DIR, "figure_benchmark1"), title = "Deconvolution accuracy against single-cell cell-type proportions",
-         subtitle = fig_bar_subtitle(nu), caption = cap, ncol = 1, height = 6.4, format = FORMAT)
+fig_score_pair(sc, facet, file.path(OUT_DIR, "figure_benchmark1"), title = "Deconvolution accuracy against single-cell cell-type proportions",
+         subtitle = fig_bar_subtitle(nu), caption = cap, format = FORMAT)
 
 se <- fig_read(TEST_DIR, "state_estimates.csv.gz")
 if (!is.null(se) && nrow(se)) {
@@ -40,7 +38,8 @@ if (!is.null(se) && nrow(se)) {
                      rmse = 100 * sqrt(mean((est - truth)^2)), .groups = "drop")
   ord <- st |> dplyr::group_by(state) |> dplyr::summarise(r = mean(r2)) |> dplyr::arrange(r)
   st$state <- factor(st$state, levels = ord$state)
-  tg <- sort(unique(st$target)); off <- if (length(tg) > 1) seq(0.18, -0.18, length.out = length(tg)) else 0
+  tg <- sort(unique(st$target)); spread <- min(0.38, 0.09 * length(tg))   # the targets share each state's row evenly
+  off <- if (length(tg) > 1) seq(spread, -spread, length.out = length(tg)) else 0
   st$y <- as.numeric(st$state) + off[match(st$target, tg)]
   lolli <- function(v, title, floor = -Inf) {
     st$lab <- fig_num(st[[v]]); st$xv <- pmax(st[[v]], floor); st$cut <- st[[v]] < floor
@@ -49,11 +48,11 @@ if (!is.null(se) && nrow(se)) {
       geom_segment(aes(x = 0, xend = xv, yend = y), linewidth = 0.6) +
       geom_point(aes(shape = cut), size = 2, show.legend = FALSE) +
       scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 60)) +
-      geom_text(aes(label = lab, hjust = ifelse(xv >= 0, -0.35, 1.35)), size = 2.7, show.legend = FALSE) +
-      scale_colour_manual(values = tg_cols) +
+      geom_text(aes(label = lab, hjust = ifelse(xv >= 0, -0.35, 1.35)), size = 2.7, colour = "grey15", show.legend = FALSE) +
+      scale_colour_manual(values = tg_cols, labels = fig_label) +
       scale_y_continuous(breaks = seq_along(levels(st$state)), labels = levels(st$state), expand = expansion(add = 0.6)) +
-      scale_x_continuous(expand = expansion(mult = c(if (is.finite(floor)) 0.6 else 0.3, 0.3))) +
-      labs(x = NULL, y = NULL, title = title) + fig_theme() +
+      scale_x_continuous(expand = expansion(mult = c(if (!any(st$xv < 0)) 0.02 else 0.3, 0.3))) +
+      labs(x = NULL, y = NULL, title = title) + guides(colour = guide_legend(nrow = 1)) + fig_theme() +
       theme(panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.3), panel.grid.major.y = element_line(colour = "grey94", linewidth = 0.3))
   }
   ns <- nlevels(st$state)
@@ -61,8 +60,8 @@ if (!is.null(se) && nrow(se)) {
            file.path(OUT_DIR, "figure_benchmark1_states"), title = paste0("Per-state deconvolution accuracy, ", m),
            subtitle = paste0("Each state scored over every sample of the ", length(unique(se$unit)), " held-out units; states ordered by R\u00b2"),
            caption = fig_wrap(paste0(TEST$id, "; level ", lv, ", ", rf, " reference. R\u00b2 below -1 is drawn at -1 (<) with its value printed; ",
-                            "a state whose true proportion barely varies across samples gets a very negative R\u00b2.")), ncol = 2, guides = "collect",
-           height = min(9, 1.6 + 0.3 * ns * max(1, length(tg) * 0.7)), format = FORMAT)
+                            "a state whose true proportion barely varies across samples gets a very negative R\u00b2.")), ncol = 2, guides = "collect", legend = "top",
+           width = if (length(tg) > 2) 10 else 8.4, height = min(14, 1.6 + 0.3 * ns * max(1, length(tg) * 0.6)), format = FORMAT)
 
   # estimate vs single-cell proportion
   se$method <- factor(se$method, levels = fig_levels(unique(se$method), lead = base))
@@ -70,13 +69,13 @@ if (!is.null(se) && nrow(se)) {
   lim <- c(0, 100 * max(c(se$est, se$truth), na.rm = TRUE))
   gs <- ggplot(se, aes(100 * truth, 100 * est, colour = target)) +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey45") +
-    geom_point(size = 1.1, alpha = 0.6) +
+    geom_point(size = 1.1, alpha = 0.6) + guides(colour = guide_legend(nrow = 1)) +
     facet_wrap(~ method, ncol = min(3, nm), labeller = as_labeller(fig_label)) +
-    scale_colour_manual(values = tg_cols) +
+    scale_colour_manual(values = tg_cols, labels = fig_label) +
     coord_cartesian(xlim = lim, ylim = lim) +
     labs(x = "single-cell proportion (%)", y = "deconvolution estimate (%)") + fig_theme() +
     theme(panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.3))
   fig_save(list(gs), file.path(OUT_DIR, "figure_benchmark1_scatter"), title = "Estimated vs true cell-type proportions",
            subtitle = "Dashed line is y = x; points are state x sample", caption = paste0(TEST$id, "; level ", lv, ", ", rf, " reference."),
-           height = 1.4 + 2.3 * ceiling(nm / 3), format = FORMAT)
+           width = if (nm > 2) 9 else FIG_WIDTH, height = 1.4 + 2.9 * ceiling(nm / 3), format = FORMAT)
 }

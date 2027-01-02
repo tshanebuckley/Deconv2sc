@@ -33,9 +33,10 @@ if (!is.null(nn) && nrow(nn)) {
   p5 <- c(p5, list(ge))
 }
 np <- length(Filter(Negate(is.null), p5))
+nt <- if (length(facet)) length(unique(sc[[facet]])) else 1
 fig_save(p5, file.path(OUT_DIR, "figure_benchmark5"), title = "Biological realizability of sampled and generated cells",
          subtitle = fig_bar_subtitle(length(unique(sc$unit)), "grey = real ceiling"),
          caption = fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). tau = ", round(100 * q), "th percentile of the real reference half's own ",
                                    "nearest-real-neighbour distances; a cell within tau is as close to a real cell as real cells are to each other.")),
-         design = if (length(facet) || np < 3) NULL else "AB\nCC", ncol = if (length(facet)) 1 else 2,
-         height = if (length(facet)) 2.6 * np + 1 else 7, format = FORMAT)
+         design = if (np < 3) NULL else "AB\nCC", ncol = 2,
+         width = fig_width(2 * nt, nlevels(sc$arm)), height = if (np < 3) 4 else 7, format = FORMAT)

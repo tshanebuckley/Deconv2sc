@@ -12,11 +12,33 @@
 # Style (the thesis house style): framed panels (theme_bw) with grey strip
 # headers, one fixed colour per method / arm across every figure, a median bar
 # per group with each held-out unit drawn on top and the median printed, a
-# title and a subtitle that says what the marks are. Page width 7.2 in, text
-# >= 8 pt. Saved as SVG (svglite: editable text; else Cairo, text as outlines).
+# title and a subtitle that says what the marks are. At least 7.2 in (page) wide, and
+# wider when the panels need it (fig_layout), up to FIG_MAX_WIDTH. Saved as SVG (svglite: editable text; else Cairo, text as outlines).
 # ---------------------------------------------------------------------------
 
 FIG_WIDTH <- 7.2
+FIG_MAX_WIDTH <- 14   # more panels than fit in this go on further rows
+
+#' Figure width for ncol panels side by side: room for `bars` bars each, and for a panel
+#' title or header of `chars` characters.
+fig_panel_width <- function(bars, chars = 0) max(0.5 + 0.42 * bars, 0.3 + 0.085 * chars)
+fig_width <- function(ncol, bars, chars = 0) max(FIG_WIDTH, 0.6 + ncol * fig_panel_width(bars, chars))
+
+#' Columns, rows and width for n panels of `bars` bars each, at most FIG_MAX_WIDTH wide.
+#' by: size of the last facet variable; columns are a multiple of it where that fills
+#'     every row, so its levels line up down the page.
+#' pair: two metrics are drawn; beside = TRUE when both fit side by side on several rows.
+fig_layout <- function(n, bars, by = 1, pair = FALSE, chars = 0) {
+  most <- min(n, max(1, floor((FIG_MAX_WIDTH - 0.6) / fig_panel_width(bars, chars))))
+  nc <- ceiling(n / ceiling(n / most))                    # rows as even as possible
+  if (by > 1) {
+    m <- by * seq_len(floor(most / by)); m <- m[n %% m == 0]
+    if (length(m)) nc <- max(m)
+  }
+  nr <- ceiling(n / nc)
+  beside <- pair && nr > 1 && fig_width(2 * nc, bars, chars) <= FIG_MAX_WIDTH
+  list(ncol = nc, nrow = nr, beside = beside, width = fig_width(if (beside) 2 * nc else nc, bars, chars))
+}
 
 # one colour per method / arm / version, the same in every figure (Okabe-Ito)
 FIG_COLOURS <- c(
@@ -28,7 +50,10 @@ FIG_COLOURS <- c(
   naive = "#E69F00", scsemiprofiler = "#CC79A7", bulk2space = "#D55E00",
   # calibration versions, bulk targets, truths
   uncorrected = "#A6A6A6", in_sample = "#56B4E9", rotated = "#0072B2",
-  bulk = "#0072B2", pseudobulk = "#E69F00", single_cell = "#A6A6A6"
+  bulk = "#0072B2", pseudobulk = "#E69F00", single_cell = "#A6A6A6",
+  # cortex library types: poly-A blues to green, ribo-depleted reds to purple
+  polyA_bulk = "#0072B2", polyA_cyto = "#56B4E9", polyA_nuc = "#009E73",
+  ribo_bulk = "#D55E00", ribo_cyto = "#CC79A7", ribo_nuc = "#882255"
 )
 FIG_SPARE <- c("#F0E442", "#882255", "#44AA99", "#332288", "#999933", "#AA4499")
 
@@ -100,7 +125,7 @@ fig_theme <- function(base = 10) {
 #' One metric by group: a median bar per group (value printed), each held-out unit
 #' as an open circle spread evenly across the bar, n.d. where a group has no value.
 #' d: one row per unit x group [x facet]; x must be a factor.
-fig_bars <- function(d, metric, title, x = "arm", facet = NULL, lines = FALSE) {
+fig_bars <- function(d, metric, title, x = "arm", facet = NULL, lines = FALSE, ncol = NULL) {
   d <- d[is.finite(d[[metric]]), , drop = FALSE]
   if (!nrow(d)) return(NULL)
   d$.x <- droplevels(d[[x]])
@@ -130,8 +155,19 @@ fig_bars <- function(d, metric, title, x = "arm", facet = NULL, lines = FALSE) {
   nd <- tidyr::expand_grid(dplyr::distinct(d[facet]), .x = factor(levels(d$.x), levels = levels(d$.x))) |>
     dplyr::anti_join(dplyr::distinct(d[grp]), by = grp)
   if (nrow(nd)) g <- g + ggplot2::geom_text(data = nd, ggplot2::aes(.x, 0), label = "n.d.", size = 2.9, colour = "grey45", vjust = -0.5)
-  if (length(facet)) g <- g + ggplot2::facet_wrap(stats::as.formula(paste("~", paste(facet, collapse = " + "))), nrow = 1)
+  if (length(facet)) g <- g + ggplot2::facet_wrap(stats::as.formula(paste("~", paste(facet, collapse = " + "))), ncol = ncol, nrow = if (is.null(ncol)) 1,
+                                                 labeller = ggplot2::labeller(.multi_line = FALSE, .default = function(x) gsub("_", " ", x)))
   g
+}
+
+#' R2 and RMSE by method, one panel per facet level: the Benchmark 1 and known-truth layout.
+fig_score_pair <- function(sc, facet, file, ...) {
+  n <- if (length(facet)) nrow(dplyr::distinct(sc[facet])) else 1
+  l <- fig_layout(n, nlevels(droplevels(sc$method)), by = if (length(facet) > 1) length(unique(sc[[facet[length(facet)]]])) else 1, pair = TRUE,
+                  chars = if (length(facet)) max(nchar(do.call(paste, c(lapply(facet, function(k) as.character(sc[[k]])), sep = ", ")))) else 0)
+  fig_save(list(fig_bars(sc, "r2", "R\u00b2 against the truth (higher = better)", x = "method", facet = facet, ncol = l$ncol),
+                fig_bars(sc, "rmse_pp", "RMSE, percentage points (lower = better)", x = "method", facet = facet, ncol = l$ncol)),
+           file, ncol = if (l$beside) 2 else 1, width = l$width, height = 1.3 + (if (l$beside) 1 else 2) * (0.5 + 2.1 * l$nrow), ...)
 }
 
 #' The subtitle every bar figure shares.
@@ -145,7 +181,7 @@ fig_wrap <- function(x, width = 120) paste(strwrap(x, width), collapse = "\n")
 
 #' Panels -> one lettered figure. format: "svg" (default) or "png" (quick look).
 fig_save <- function(panels, file, title = NULL, subtitle = NULL, caption = NULL, ncol = NULL, design = NULL,
-                     width = FIG_WIDTH, height = 5, format = "svg", guides = NULL) {
+                     width = FIG_WIDTH, height = 5, format = "svg", guides = NULL, legend = "right") {
   panels <- Filter(Negate(is.null), panels)
   if (!length(panels)) {
     say("figures: nothing to draw for ", basename(file))
@@ -155,7 +191,8 @@ fig_save <- function(panels, file, title = NULL, subtitle = NULL, caption = NULL
           patchwork::wrap_plots(panels, design = design, guides = guides)) +
     patchwork::plot_annotation(title = title, subtitle = subtitle, caption = caption,
                                tag_levels = if (length(panels) > 1) "a" else list(""),
-                               theme = ggplot2::theme(plot.title = ggplot2::element_text(size = 11.5),
+                               theme = ggplot2::theme(legend.position = legend,   # of a legend shared by the panels
+                                                      plot.title = ggplot2::element_text(size = 11.5),
                                                       plot.subtitle = ggplot2::element_text(size = 9, colour = "grey30"),
                                                       plot.caption = ggplot2::element_text(size = 8, colour = "grey30", hjust = 0))) &
     ggplot2::theme(plot.tag = ggplot2::element_text(size = 11, face = "bold"))

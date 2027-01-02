@@ -44,11 +44,9 @@ if (TEST$type == "calibration") {
   sc$method <- factor(sc$method, levels = fig_levels(unique(sc$method), lead = "cellGeometry"))
   sc$truth <- gsub("_", "-", sc$truth)
   facet <- c(Filter(function(k) length(unique(sc[[k]])) > 1, "target"), "truth")
-  fig_save(list(fig_bars(sc, "r2", "R\u00b2 (higher = better)", x = "method", facet = facet),
-                fig_bars(sc, "rmse_pp", "RMSE, percentage points (lower = better)", x = "method", facet = facet)),
-           out, title = paste0("Deconvolution scored against ", gsub("_", "-", TEST$truth), " and single-cell truth"),
+  fig_score_pair(sc, facet, out, title = paste0("Deconvolution scored against ", gsub("_", "-", TEST$truth), " and single-cell truth"),
            subtitle = fig_bar_subtitle(nu, "both truths mapped to the external table's states"),
-           caption = paste0(TEST$id, " (", TEST$dataset, ")."), ncol = 1, height = 6.2, format = FORMAT)
+           caption = paste0(TEST$id, " (", TEST$dataset, ")."), format = FORMAT)
 } else {
   stop("benchmark2: test type ", TEST$type, " has no Benchmark 2 figure")
 }

@@ -39,7 +39,7 @@ the thesis cites Hippen 2023 (doi:10.1186/s13059-023-03077-7) for that result in
 
 Each benchmark's figures come from their own script in `src/compass/pipeline/scripts/figures/`,
 which reads only the tables a test has published (`scores.csv`, `state_estimates.csv.gz`, `factors.csv`,
-`realism_pathways.csv`, `realism_nn.csv.gz`, `test.json`), never the data bundle. Figures are SVG at the thesis page width (7.2 in), so they resize without loss;
+`realism_pathways.csv`, `realism_nn.csv.gz`, `test.json`), never the data bundle. Figures are SVG, at least the thesis page width (7.2 in) and up to about 14 in (18 in for long gene-set lists) when a test has many panels or bars, so they resize without loss;
 `--format png` on a script gives a quick PNG instead:
 
 | Benchmark | Script | Drawn for test types | Files |

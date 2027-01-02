@@ -21,6 +21,8 @@ metrics <- list(
   c("bulk_pearson", "Pseudo-bulk vs bulk r\n(higher = better)"))
 p <- lapply(metrics, function(m) if (m[1] %in% names(sc) && any(is.finite(sc[[m[1]]]))) fig_bars(sc, m[1], m[2], facet = facet))
 np <- length(Filter(Negate(is.null), p))
+nt <- if (length(facet)) length(unique(sc[[facet]])) else 1
+pc <- if (nt > 1) 2 else 3   # metrics per row
 genes <- if ("genes" %in% names(sc)) paste0("Scored on each tool's genes (", paste(unique(sc$genes), collapse = ", "), "). ") else ""
 fig_save(p, file.path(OUT_DIR, "figure_benchmark3"),
          title = if (TEST$type == "generative") "Generated cells compared with the held-out unit's real cells" else
@@ -28,4 +30,4 @@ fig_save(p, file.path(OUT_DIR, "figure_benchmark3"),
          subtitle = fig_bar_subtitle(length(unique(sc$unit)), "each unit is the mean over seeds"),
          caption = fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). ", genes,
                                    "Arms: oracle = true proportions; deconv / deconv weighted = deconvolved proportions, without / with bulk weighting; naive = atlas proportions.")),
-         ncol = if (length(facet)) 1 else 3, height = if (length(facet)) 2.3 * np + 1 else 3 * ceiling(np / 3) + 1.2, format = FORMAT)
+         ncol = pc, width = fig_width(pc * nt, nlevels(sc$arm), chars = if (nt > 1) 0 else 31), height = 3 * ceiling(np / pc) + 1.2, format = FORMAT)
