@@ -19,7 +19,7 @@ metrics <- list(
   c("lfc_r", "Fold change vs atlas r\n(higher = better)"),
   c("auc", "Separable from real cells, AUC\n(lower = better; 0.5 = not)"),
   c("bulk_pearson", "Pseudo-bulk vs bulk r\n(higher = better)"))
-p <- lapply(metrics, function(m) if (m[1] %in% names(sc) && any(is.finite(sc[[m[1]]]))) fig_bars(sc, m[1], m[2], facet = facet))
+p <- lapply(metrics, function(m) if (m[1] %in% names(sc) && any(is.finite(sc[[m[1]]]))) fig_boxes(sc, m[1], m[2], facet = facet))
 np <- length(Filter(Negate(is.null), p))
 nt <- if (length(facet)) length(unique(sc[[facet]])) else 1
 pc <- if (nt > 1) 2 else 3   # metrics per row
@@ -27,7 +27,7 @@ genes <- if ("genes" %in% names(sc)) paste0("Scored on each tool's genes (", pas
 fig_save(p, file.path(OUT_DIR, "figure_benchmark3"),
          title = if (TEST$type == "generative") "Generated cells compared with the held-out unit's real cells" else
            "Sampled cells compared with the held-out unit's real cells",
-         subtitle = fig_bar_subtitle(length(unique(sc$unit)), "each unit is the mean over seeds"),
+         subtitle = fig_wrap(fig_box_subtitle(length(unique(sc$unit)), "Each unit is the mean over seeds"), if (nt > 1) 200 else 125),
          caption = fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). ", genes,
                                    "Arms: oracle = true proportions; deconv / deconv weighted = deconvolved proportions, without / with bulk weighting; naive = atlas proportions.")),
          ncol = pc, width = fig_width(pc * nt, nlevels(sc$arm), chars = if (nt > 1) 0 else 31), height = 3 * ceiling(np / pc) + 1.2, format = FORMAT)

@@ -21,10 +21,10 @@ cap <- fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). Ceiling = the unit's oth
 b4 <- list(c("knn_k10", "kNN overlap, k = 10\n(higher = better)"), c("knn_k15", "kNN overlap, k = 15\n(higher = better)"),
            c("knn_k30", "kNN overlap, k = 30\n(higher = better)"), c("sparsity_mae", "Zero-fraction error\n(lower = better)"),
            c("pathway_cov_rel", "Pathway covariance error,\nmedian over gene sets (lower = better)"))
-p4 <- lapply(b4, function(m) if (m[1] %in% names(sc)) fig_bars(sc, m[1], m[2], facet = facet))
+p4 <- lapply(b4, function(m) if (m[1] %in% names(sc)) fig_boxes(sc, m[1], m[2], facet = facet))
 np <- length(Filter(Negate(is.null), p4))
 fig_save(p4, file.path(OUT_DIR, "figure_benchmark4"), title = "Single-cell realism of sampled and generated cells",
-         subtitle = fig_bar_subtitle(nu, "grey = real ceiling"), caption = cap,
+         subtitle = fig_wrap(fig_box_subtitle(nu, "Grey = real ceiling"), if (nt > 1) 200 else 110), caption = cap,
          ncol = pc, width = fig_width(pc * nt, nlevels(sc$arm)), height = 3 * ceiling(np / pc) + 1.2, format = FORMAT)
 
 # pathway heatmap: median relative covariance error per gene set and arm. More than

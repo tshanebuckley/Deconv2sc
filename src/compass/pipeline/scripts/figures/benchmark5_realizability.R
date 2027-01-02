@@ -13,8 +13,8 @@ sc$arm <- factor(sc$arm, levels = fig_levels(unique(sc$arm)))
 facet <- TEST$facet
 if (length(facet) && (!facet %in% names(sc) || length(unique(sc[[facet]])) < 2)) facet <- NULL
 q <- TEST$quantile %||% 0.95
-p5 <- list(fig_bars(sc, "realizability", "Realizability, share within tau\n(higher = better)", facet = facet),
-           fig_bars(sc, "nn_dist_ratio", "Nearest-real distance ratio\n(1 = as close as real cells)", facet = facet))
+p5 <- list(fig_boxes(sc, "realizability", "Realizability, share within tau\n(higher = better)", facet = facet),
+           fig_boxes(sc, "nn_dist_ratio", "Nearest-real distance ratio\n(1 = as close as real cells)", facet = facet))
 nn <- fig_read(TEST_DIR, "realism_nn.csv.gz")
 if (!is.null(nn) && nrow(nn)) {
   nn$arm <- factor(nn$arm, levels = fig_levels(unique(nn$arm)))
@@ -35,7 +35,7 @@ if (!is.null(nn) && nrow(nn)) {
 np <- length(Filter(Negate(is.null), p5))
 nt <- if (length(facet)) length(unique(sc[[facet]])) else 1
 fig_save(p5, file.path(OUT_DIR, "figure_benchmark5"), title = "Biological realizability of sampled and generated cells",
-         subtitle = fig_bar_subtitle(length(unique(sc$unit)), "grey = real ceiling"),
+         subtitle = fig_wrap(fig_box_subtitle(length(unique(sc$unit)), "Grey = real ceiling"), if (nt > 1) 200 else 95),
          caption = fig_wrap(paste0(TEST$id, " (", TEST$dataset, "). tau = ", round(100 * q), "th percentile of the real reference half's own ",
                                    "nearest-real-neighbour distances; a cell within tau is as close to a real cell as real cells are to each other.")),
          design = if (np < 3) NULL else "AB\nCC", ncol = 2,

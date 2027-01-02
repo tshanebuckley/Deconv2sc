@@ -11,7 +11,8 @@
 #
 # Style (the thesis house style): framed panels (theme_bw) with grey strip
 # headers, one fixed colour per method / arm across every figure, a median bar
-# per group with each held-out unit drawn on top and the median printed, a
+# (Benchmarks 1-2) or a box plot (Benchmarks 3-5) per group with each held-out
+# unit drawn on top and the median printed, a
 # title and a subtitle that says what the marks are. At least 7.2 in (page) wide, and
 # wider when the panels need it (fig_layout), up to FIG_MAX_WIDTH. Saved as SVG (svglite: editable text; else Cairo, text as outlines).
 # ---------------------------------------------------------------------------
@@ -168,6 +169,39 @@ fig_score_pair <- function(sc, facet, file, ...) {
   fig_save(list(fig_bars(sc, "r2", "R\u00b2 against the truth (higher = better)", x = "method", facet = facet, ncol = l$ncol),
                 fig_bars(sc, "rmse_pp", "RMSE, percentage points (lower = better)", x = "method", facet = facet, ncol = l$ncol)),
            file, ncol = if (l$beside) 2 else 1, width = l$width, height = 1.3 + (if (l$beside) 1 else 2) * (0.5 + 2.1 * l$nrow), ...)
+}
+
+#' One metric by group as box plots, each held-out unit on top and the median printed.
+#' Same arguments as fig_bars; the axis does not start at zero, so small differences show.
+#' Box plots and not violins: with 10-18 units a violin's shape is mostly its smoothing.
+fig_boxes <- function(d, metric, title, x = "arm", facet = NULL, ncol = NULL) {
+  d <- d[is.finite(d[[metric]]), , drop = FALSE]
+  if (!nrow(d)) return(NULL)
+  d$.x <- droplevels(d[[x]]); d$.y <- d[[metric]]
+  grp <- c(facet, ".x")
+  med <- d |> dplyr::group_by(dplyr::across(dplyr::all_of(grp))) |>
+    dplyr::summarise(m = stats::median(.y), hi = max(.y), .groups = "drop") |> dplyr::mutate(lab = fig_num(m))
+  lv <- levels(d$.x)
+  g <- ggplot2::ggplot(d, ggplot2::aes(.x, .y)) +
+    ggplot2::geom_boxplot(ggplot2::aes(fill = .x), width = 0.68, colour = "grey25", linewidth = 0.35, alpha = 0.8, outlier.shape = NA) +
+    ggplot2::geom_point(position = ggplot2::position_jitter(width = 0.15, height = 0, seed = 1),
+                        shape = 21, fill = "white", colour = "grey10", size = 1.4, stroke = 0.4) +
+    ggplot2::geom_text(data = med, ggplot2::aes(.x, hi, label = lab), vjust = -0.8, size = if (length(lv) > 4) 2.5 else 2.9, colour = "grey10") +
+    ggplot2::scale_fill_manual(values = fig_colours(lv), guide = "none") +
+    ggplot2::scale_x_discrete(labels = fig_label, drop = FALSE) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.06, 0.16))) +
+    ggplot2::labs(x = NULL, y = NULL, title = title) +
+    fig_theme() +
+    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = if (length(lv) > 3) 35 else 0, hjust = if (length(lv) > 3) 1 else 0.5))
+  nd <- tidyr::expand_grid(dplyr::distinct(d[facet]), .x = factor(lv, levels = lv)) |>
+    dplyr::anti_join(dplyr::distinct(d[grp]), by = grp)
+  if (nrow(nd)) g <- g + ggplot2::geom_text(data = nd, ggplot2::aes(.x, -Inf), label = "n.d.", size = 2.9, colour = "grey45", vjust = -0.6)
+  if (length(facet)) g <- g + ggplot2::facet_wrap(stats::as.formula(paste("~", paste(facet, collapse = " + "))), ncol = ncol, nrow = if (is.null(ncol)) 1)
+  g
+}
+fig_box_subtitle <- function(n, extra = NULL) {
+  paste0("Line = median over ", n, " held-out unit", if (n == 1) "" else "s", " (value printed); box = middle half; whiskers reach up to 1.5 box lengths; circles = each unit",
+         if (!is.null(extra)) paste0(". ", extra) else "")
 }
 
 #' The subtitle every bar figure shares.
